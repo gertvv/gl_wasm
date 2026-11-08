@@ -91,7 +91,7 @@ pub fn add_rec_group(ctx: Context, rec: List(SubType)) -> Result(Context, Nil) {
   let exist =
     dict.fold(ctx.rec, Error(Nil), fn(res, ex_idx, ex_rec) {
       use <- bool.guard(result.is_ok(res), res)
-      case ex_rec == sub(rec, ex_idx) {
+      case !occurs(rec, ex_idx) && ex_rec == sub(rec, ex_idx) {
         True -> Ok(#(ex_idx, ex_rec))
         False -> Error(Nil)
       }
@@ -241,4 +241,49 @@ fn valid_heap_type(ctx: Context, rec: List(SubType), ht: HeapType) -> Bool {
     HeapBottom -> todo
     Def(def:) -> valid_def_type(ctx, rec, def)
   }
+}
+
+fn occurs(rec: List(SubType), ex_idx: Int) -> Bool {
+  list.any(rec, occurs_sub_type(_, ex_idx))
+}
+
+fn occurs_sub_type(st: SubType, idx: Int) -> Bool {
+  list.any(st.super_types, occurs_deftype(_, idx))
+  || occurs_composite_type(st.definition, idx)
+}
+
+fn occurs_composite_type(ct: CompositeType, idx: Int) -> Bool {
+  case ct {
+    Func(params:, result:) ->
+      list.any(params, occurs_value_type(_, idx))
+      || list.any(result, occurs_value_type(_, idx))
+    Array(item_type:) -> occurs_field_type(item_type, idx)
+    Struct(field_types:) -> list.any(field_types, occurs_field_type(_, idx))
+  }
+}
+
+fn occurs_field_type(ft: FieldType, idx: Int) -> Bool {
+  case ft {
+    PackedType(..) -> False
+    ValueType(value_type:, ..) -> occurs_value_type(value_type, idx)
+  }
+}
+
+fn occurs_value_type(vt: ValueType, idx: Int) -> Bool {
+  case vt {
+    Ref(ref: NonNull(heap:)) | Ref(ref: Nullable(heap:)) ->
+      occurs_heap_type(heap, idx)
+    _ -> False
+  }
+}
+
+fn occurs_heap_type(ht: HeapType, idx: Int) -> Bool {
+  case ht {
+    Def(def:) -> occurs_deftype(def, idx)
+    _ -> False
+  }
+}
+
+fn occurs_deftype(dt: DefType, idx: Int) -> Bool {
+  dt.rec == idx
 }
