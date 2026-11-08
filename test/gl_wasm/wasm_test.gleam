@@ -684,6 +684,178 @@ pub fn struct_set_immutable_test() {
   |> should.equal(Error("struct.set on immutable field"))
 }
 
+pub fn array_new_test() {
+  let mb = wasm.create_module_builder(None)
+  let assert Ok(#(mb, _)) =
+    wasm.add_type(
+      mb,
+      wasm.Array(None, wasm.ValueType(None, wasm.Mutable, wasm.I64)),
+    )
+  let ref_non_null = wasm.Ref(wasm.NonNull(wasm.ConcreteType(0)))
+  prepared_func(mb, [wasm.I64, wasm.I32], [ref_non_null], [
+    wasm.LocalGet(0),
+    wasm.LocalGet(1),
+    wasm.ArrayNew(0),
+    wasm.End,
+  ])
+  |> result.try(simple_finalize)
+  |> should.be_ok
+}
+
+pub fn array_new_incorrect_type_test() {
+  let mb = wasm.create_module_builder(None)
+  let assert Ok(#(mb, _)) =
+    wasm.add_type(
+      mb,
+      wasm.Array(None, wasm.ValueType(None, wasm.Mutable, wasm.F64)),
+    )
+  let ref_non_null = wasm.Ref(wasm.NonNull(wasm.ConcreteType(0)))
+  prepared_func(mb, [wasm.I64, wasm.I32], [ref_non_null], [
+    wasm.LocalGet(0),
+    wasm.LocalGet(1),
+    wasm.ArrayNew(0),
+    wasm.End,
+  ])
+  |> result.try(simple_finalize)
+  |> should.equal(Error("Expected f64 at height 0 but got i64"))
+}
+
+pub fn array_new_incorrect_size_type_test() {
+  let mb = wasm.create_module_builder(None)
+  let assert Ok(#(mb, _)) =
+    wasm.add_type(
+      mb,
+      wasm.Array(None, wasm.ValueType(None, wasm.Mutable, wasm.I64)),
+    )
+  let ref_non_null = wasm.Ref(wasm.NonNull(wasm.ConcreteType(0)))
+  prepared_func(mb, [wasm.I64, wasm.F32], [ref_non_null], [
+    wasm.LocalGet(0),
+    wasm.LocalGet(1),
+    wasm.ArrayNew(0),
+    wasm.End,
+  ])
+  |> result.try(simple_finalize)
+  |> should.equal(Error("Expected i32 at height 1 but got f32"))
+}
+
+// WASM testsuite/array_copy.wast #1
+pub fn array_copy_to_immutable_test() {
+  let mb = wasm.create_module_builder(None)
+  let assert Ok(#(mb, am)) =
+    wasm.add_type(
+      mb,
+      wasm.Array(None, wasm.PackedType(None, wasm.Mutable, wasm.I8)),
+    )
+  let assert Ok(#(mb, ai)) =
+    wasm.add_type(
+      mb,
+      wasm.Array(None, wasm.PackedType(None, wasm.Immutable, wasm.I8)),
+    )
+  let ram = wasm.Ref(wasm.NonNull(wasm.ConcreteType(am)))
+  let rai = wasm.Ref(wasm.NonNull(wasm.ConcreteType(ai)))
+  let assert Ok(zero) = wasm.int32_unsigned(0)
+  prepared_func(mb, [rai, ram], [], [
+    wasm.LocalGet(0),
+    wasm.I32Const(zero),
+    wasm.LocalGet(1),
+    wasm.I32Const(zero),
+    wasm.I32Const(zero),
+    wasm.ArrayCopy(ai, am),
+    wasm.End,
+  ])
+  |> should.equal(Error("array.copy on an immutable array"))
+}
+
+// WASM testsuite/array_copy.wast #2
+pub fn array_copy_incompatible_packed_types_test() {
+  let mb = wasm.create_module_builder(None)
+  let assert Ok(#(mb, am)) =
+    wasm.add_type(
+      mb,
+      wasm.Array(None, wasm.PackedType(None, wasm.Mutable, wasm.I8)),
+    )
+  let assert Ok(#(mb, ai)) =
+    wasm.add_type(
+      mb,
+      wasm.Array(None, wasm.PackedType(None, wasm.Immutable, wasm.I16)),
+    )
+  let ram = wasm.Ref(wasm.NonNull(wasm.ConcreteType(am)))
+  let rai = wasm.Ref(wasm.NonNull(wasm.ConcreteType(ai)))
+  let assert Ok(zero) = wasm.int32_unsigned(0)
+  prepared_func(mb, [ram, rai], [], [
+    wasm.LocalGet(0),
+    wasm.I32Const(zero),
+    wasm.LocalGet(1),
+    wasm.I32Const(zero),
+    wasm.I32Const(zero),
+    wasm.ArrayCopy(am, ai),
+    wasm.End,
+  ])
+  |> should.equal(Error("Mismatched storage types: i8 vs i16"))
+}
+
+// WASM testsuite/array_copy.wast #3
+pub fn array_copy_incompatible_types_test() {
+  let mb = wasm.create_module_builder(None)
+  let assert Ok(#(mb, ap)) =
+    wasm.add_type(
+      mb,
+      wasm.Array(None, wasm.PackedType(None, wasm.Mutable, wasm.I8)),
+    )
+  let rap = wasm.Ref(wasm.NonNull(wasm.ConcreteType(ap)))
+  let assert Ok(#(mb, av)) =
+    wasm.add_type(mb, wasm.Array(None, wasm.ValueType(None, wasm.Mutable, rap)))
+  let rav = wasm.Ref(wasm.NonNull(wasm.ConcreteType(av)))
+  let assert Ok(zero) = wasm.int32_unsigned(0)
+  prepared_func(mb, [rap, rav], [], [
+    wasm.LocalGet(0),
+    wasm.I32Const(zero),
+    wasm.LocalGet(1),
+    wasm.I32Const(zero),
+    wasm.I32Const(zero),
+    wasm.ArrayCopy(ap, av),
+    wasm.End,
+  ])
+  |> should.equal(Error("Mismatched storage types: packed type vs value type"))
+}
+
+// WASM testsuite/array_copy.wast #4
+pub fn array_copy_incompatible_ref_types_test() {
+  let mb = wasm.create_module_builder(None)
+  let assert Ok(#(mb, ap)) =
+    wasm.add_type(
+      mb,
+      wasm.Array(None, wasm.PackedType(None, wasm.Mutable, wasm.I8)),
+    )
+  let rap = wasm.Ref(wasm.NonNull(wasm.ConcreteType(ap)))
+  let assert Ok(#(mb, av1)) =
+    wasm.add_type(mb, wasm.Array(None, wasm.ValueType(None, wasm.Mutable, rap)))
+  let rav1 = wasm.Ref(wasm.NonNull(wasm.ConcreteType(av1)))
+  let assert Ok(#(mb, av2)) =
+    wasm.add_type(
+      mb,
+      wasm.Array(None, wasm.ValueType(None, wasm.Mutable, rav1)),
+    )
+  let rav2 = wasm.Ref(wasm.NonNull(wasm.ConcreteType(av2)))
+  let assert Ok(zero) = wasm.int32_unsigned(0)
+  prepared_func(mb, [rav1, rav2], [], [
+    wasm.LocalGet(0),
+    wasm.I32Const(zero),
+    wasm.LocalGet(1),
+    wasm.I32Const(zero),
+    wasm.I32Const(zero),
+    wasm.ArrayCopy(av1, av2),
+    wasm.End,
+  ])
+  |> should.equal(Error(
+    "Mismatched defined types (array (mut i8)) vs (array (mut (ref 0)))",
+  ))
+}
+
+pub fn proper_test_for_matching_defined_types_test() {
+  todo
+}
+
 pub fn func_call_test() {
   let mb = wasm.create_module_builder(None)
   let assert Ok(#(mb, _)) =
@@ -777,6 +949,95 @@ pub fn add_type_group_refer_sibling_test() {
     wasm.Func(None, [wasm.I64], [wasm.I64]),
   ])
   |> should.be_ok
+}
+
+// WASM testsuite/table_set.wast #1
+pub fn table_set_missing_args_test() {
+  let mb = wasm.create_module_builder(None)
+  let assert Ok(mb) =
+    wasm.add_table_default(mb, wasm.Limits(10, None), wasm.AbstractExtern)
+  prepared_func(mb, [], [], [
+    wasm.TableSet(0),
+    wasm.End,
+  ])
+  |> should.equal(Error("Too few values on the stack"))
+}
+
+// WASM testsuite/table_set.wast #5
+pub fn table_set_extern_vs_func_test() {
+  let mb = wasm.create_module_builder(None)
+  let assert Ok(mb) =
+    wasm.add_table_default(mb, wasm.Limits(10, None), wasm.AbstractFunc)
+  let assert Ok(one) = wasm.int32_unsigned(1)
+  prepared_func(mb, [wasm.Ref(wasm.NonNull(wasm.AbstractExtern))], [], [
+    wasm.I32Const(one),
+    wasm.LocalGet(0),
+    wasm.TableSet(0),
+    wasm.End,
+  ])
+  |> should.equal(Error(
+    "Expected (ref null func) at height 1 but got (ref extern)",
+  ))
+}
+
+// WASM testsuite/table_get.wast #5
+pub fn table_get_extern_vs_func_test() {
+  let mb = wasm.create_module_builder(None)
+  let assert Ok(mb) =
+    wasm.add_table_default(mb, wasm.Limits(1, None), wasm.AbstractFunc)
+  let assert Ok(mb) =
+    wasm.add_table_default(mb, wasm.Limits(1, None), wasm.AbstractExtern)
+  let assert Ok(zero) = wasm.int32_unsigned(0)
+  prepared_func(mb, [], [wasm.Ref(wasm.NonNull(wasm.AbstractFunc))], [
+    wasm.I32Const(zero),
+    wasm.TableGet(1),
+    wasm.End,
+  ])
+  |> should.equal(Error(
+    "Expected (ref func) at height 0 but got (ref null extern)",
+  ))
+}
+
+// WASM testsuite/type-equivalence.wast #1
+pub fn type_equiv_simple_test() {
+  let mb = wasm.create_module_builder(None)
+  let assert Ok(#(mb, t1_idx)) =
+    wasm.add_type(mb, wasm.Func(None, [wasm.F32, wasm.F32], [wasm.F32]))
+  let assert Ok(#(mb, t2_idx)) =
+    wasm.add_type(mb, wasm.Func(None, [wasm.F32, wasm.F32], [wasm.F32]))
+  let t1_ref = wasm.Ref(wasm.NonNull(wasm.ConcreteType(t1_idx)))
+  let t2_ref = wasm.Ref(wasm.NonNull(wasm.ConcreteType(t2_idx)))
+  let assert Ok(#(mb, t3_idx)) =
+    wasm.add_type(mb, wasm.Func(None, [t1_ref], []))
+  let assert Ok(#(mb, t4_idx)) =
+    wasm.add_type(mb, wasm.Func(None, [t2_ref], []))
+  let assert Ok(#(mb, [fb1, fb2])) =
+    wasm.create_function_builders(mb, [
+      wasm.FunctionSignature(t3_idx, None, None),
+      wasm.FunctionSignature(t4_idx, None, None),
+    ])
+  let assert Ok(fb1) =
+    list.try_fold(
+      [
+        wasm.LocalGet(0),
+        wasm.Call(1),
+        wasm.End,
+      ],
+      fb1,
+      wasm.add_instruction,
+    )
+  let assert Ok(fb2) =
+    list.try_fold(
+      [
+        wasm.LocalGet(0),
+        wasm.Call(0),
+        wasm.End,
+      ],
+      fb2,
+      wasm.add_instruction,
+    )
+  let assert Ok(mb) = wasm.finalize_function(mb, fb2)
+  let assert Ok(_mb) = wasm.finalize_function(mb, fb1)
 }
 
 const magic = <<0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00>>

@@ -3,6 +3,7 @@
 //// WebAssembly types and instructions are represented by Gleam types and
 //// validation is performed as the WebAssembly is generated.
 
+import gl_wasm/wasm/def
 import gleam/bit_array
 import gleam/bool
 import gleam/bytes_tree.{type BytesTree, from_bit_array as bt}
@@ -117,6 +118,8 @@ pub opaque type ModuleBuilder {
     elements: List(ElementDefinition),
     /// data segments stored in reverse order
     data: List(DataDefinition),
+    /// defined types for validation
+    def: def.Context,
   )
 }
 
@@ -604,6 +607,7 @@ pub fn create_module_builder(name: Option(String)) -> ModuleBuilder {
     start_function_index: None,
     elements: [],
     data: [],
+    def: def.new_context(),
   )
 }
 
@@ -707,19 +711,105 @@ pub fn add_sub_type_group(
       )
     })
   // TODO: additional sub-type validation - no recursion
-
-  use _ <- result.map(ensure_types_are_defined(
+  // TODO: this is now likely irrelevant given check from wasm/def!
+  use _ <- result.try(ensure_types_are_defined(
     referenced_types,
     mb.next_type_index + list.length(group),
   ))
+
+  let rec = list.map(group, roll_sub_type(mb, _))
+  use def <- result.map(
+    def.add_rec_group(mb.def, rec)
+    |> result.replace_error("Invalid recursive type group"),
+  )
+
   #(
     ModuleBuilder(
       ..mb,
       types: [group, ..mb.types],
       next_type_index: mb.next_type_index + list.length(group),
+      def:,
     ),
     list.range(mb.next_type_index, mb.next_type_index + list.length(group) - 1),
   )
+}
+
+fn roll_sub_type(mb: ModuleBuilder, st: SubType) -> def.SubType {
+  let super_types = list.map(st.super_types, roll_type_index(mb, _))
+  let definition = roll_composite_type(mb, st.definition)
+  case st {
+    SubOpen(..) -> def.SubOpen(super_types:, definition:)
+    SubFinal(..) -> def.SubFinal(super_types:, definition:)
+  }
+}
+
+fn roll_composite_type(
+  mb: ModuleBuilder,
+  ct: CompositeType,
+) -> def.CompositeType {
+  case ct {
+    Func(name: _, params:, result:) ->
+      def.Func(
+        list.map(params, roll_value_type(mb, _)),
+        list.map(result, roll_value_type(mb, _)),
+      )
+    Array(name: _, item_type:) -> def.Array(roll_field_type(mb, item_type))
+    Struct(name: _, field_types:) ->
+      def.Struct(list.map(field_types, roll_field_type(mb, _)))
+  }
+}
+
+fn roll_field_type(mb: ModuleBuilder, ft: FieldType) -> def.FieldType {
+  let mutable = case ft.mutable {
+    Mutable -> def.Mutable
+    Immutable -> def.Immutable
+  }
+  case ft {
+    PackedType(packed_type:, ..) ->
+      def.PackedType(mutable:, packed_type: case packed_type {
+        I8 -> def.I8
+        I16 -> def.I16
+      })
+    ValueType(value_type:, ..) ->
+      def.ValueType(mutable:, value_type: roll_value_type(mb, value_type))
+  }
+}
+
+fn roll_value_type(mb: ModuleBuilder, vt: ValueType) -> def.ValueType {
+  case vt {
+    I32 -> def.I32
+    I64 -> def.I64
+    F32 -> def.F32
+    F64 -> def.F64
+    V128 -> def.V128
+    Ref(NonNull(heap_type:)) ->
+      def.Ref(def.NonNull(roll_heap_type(mb, heap_type)))
+    Ref(Nullable(heap_type:)) ->
+      def.Ref(def.Nullable(roll_heap_type(mb, heap_type)))
+  }
+}
+
+fn roll_heap_type(mb: ModuleBuilder, ht: HeapType) -> def.HeapType {
+  case ht {
+    AbstractFunc -> def.AbstractFunc
+    AbstractNoFunc -> def.NoFunc
+    AbstractExtern -> def.Extern
+    AbstractNoExtern -> def.NoExtern
+    AbstractAny -> def.Any
+    AbstractEq -> def.Eq
+    AbstractI31 -> def.I31
+    AbstractStruct -> def.AbstractStruct
+    AbstractArray -> def.AbstractArray
+    AbstractNone -> def.None
+    ConcreteType(idx) -> def.Def(roll_type_index(mb, idx))
+  }
+}
+
+fn roll_type_index(mb: ModuleBuilder, idx: Int) -> def.DefType {
+  case def.get_def_type(mb.def, idx) {
+    Ok(def) -> def
+    Error(Nil) -> def.DefType(rec: -1, proj: idx - mb.next_type_index)
+  }
 }
 
 fn ensure_types_are_defined(
@@ -1432,9 +1522,8 @@ pub fn add_instruction(
         pt1.mutable != Mutable,
         Error("array.copy on an immutable array"),
       )
-      use at2 <- result.try(get_type(fb, type_index))
+      use at2 <- result.try(get_type(fb, source_type_index))
       use pt2 <- result.try(get_array_item_type(at2, type_index))
-      // TODO: check if the storage types match
       use _ <- result.try(match_storage_types(fb.module_builder, pt1, pt2))
       pop_push_known(
         fb,
@@ -1752,42 +1841,52 @@ fn match_heap_types(
     AbstractNone, _ -> match_heap_types(mb, ht2, AbstractAny)
     AbstractNoFunc, _ -> match_heap_types(mb, ht2, AbstractFunc)
     AbstractNoExtern, _ -> match_heap_types(mb, ht2, AbstractExtern)
-    ConcreteType(i1), AbstractStruct -> {
-      let assert Ok(t1) = get_type_by_index(mb, i1)
-      case t1 {
-        Struct(..) -> Ok(Nil)
-        _ -> err
-      }
-    }
-    ConcreteType(i1), AbstractArray -> {
-      let assert Ok(t1) = get_type_by_index(mb, i1)
-      case t1 {
-        Array(..) -> Ok(Nil)
-        _ -> err
-      }
-    }
-    ConcreteType(i1), AbstractFunc -> {
-      let assert Ok(t1) = get_type_by_index(mb, i1)
-      case t1 {
-        Func(..) -> Ok(Nil)
-        _ -> err
-      }
-    }
     ConcreteType(i1), ConcreteType(i2) -> {
+      match_nominal_types(mb, i1, i2)
+    }
+    ConcreteType(i1), _ -> {
       let assert Ok(t1) = get_type_by_index(mb, i1)
-      let assert Ok(t2) = get_type_by_index(mb, i2)
-      match_defined_types(mb, t1, t2)
+      case t1 {
+        Func(..) -> match_heap_types(mb, AbstractFunc, ht2)
+        Array(..) -> match_heap_types(mb, AbstractArray, ht2)
+        Struct(..) -> match_heap_types(mb, AbstractStruct, ht2)
+      }
     }
     _, _ -> err
   }
 }
 
+fn match_nominal_types(
+  mb: ModuleBuilder,
+  i1: Int,
+  i2: Int,
+) -> Result(Nil, String) {
+  let assert Ok(d1) = def.get_def_type(mb.def, i1)
+  let assert Ok(d2) = def.get_def_type(mb.def, i2)
+  match_defined_types(mb, d1, d2)
+  |> result.map_error(fn(_) {
+    let assert Ok(ct1) = get_type_by_index(mb, i1)
+    let assert Ok(ct2) = get_type_by_index(mb, i2)
+    "Mismatched defined types "
+    <> composite_type_to_string(ct1)
+    <> " vs "
+    <> composite_type_to_string(ct2)
+  })
+}
+
 fn match_defined_types(
   mb: ModuleBuilder,
-  t1: CompositeType,
-  t2: CompositeType,
-) -> Result(Nil, String) {
-  todo
+  d1: def.DefType,
+  d2: def.DefType,
+) -> Result(Nil, Nil) {
+  use <- bool.guard(d1 == d2, Ok(Nil))
+  let assert Ok(u1) = def.unroll(mb.def, d1)
+  case result.values(list.map(u1.super_types, match_defined_types(mb, _, d2))) {
+    [] -> {
+      Error(Nil)
+    }
+    _ -> Ok(Nil)
+  }
 }
 
 fn label_by_index(fb: CodeBuilder, label_index: Int) -> Result(Label, String) {
@@ -1871,18 +1970,16 @@ fn pop_one(
   )
   case expected, actual {
     Known(exp), Known(act) ->
-      case value_type_subtype_of(fb, is: act, of: exp) {
-        True -> Ok(#(fb, actual))
-        False ->
-          Error(
-            "Expected "
-            <> value_type_to_string(exp)
-            <> " at height "
-            <> int.to_string(available - 1)
-            <> " but got "
-            <> value_type_to_string(act),
-          )
-      }
+      match_value_types(fb.module_builder, act, exp)
+      |> result.replace(#(fb, actual))
+      |> result.replace_error(
+        "Expected "
+        <> value_type_to_string(exp)
+        <> " at height "
+        <> int.to_string(available - 1)
+        <> " but got "
+        <> value_type_to_string(act),
+      )
     Unknown, _ | _, Unknown -> Ok(#(fb, actual))
   }
 }
@@ -2126,7 +2223,7 @@ fn heap_type_to_string(t: HeapType) {
     AbstractEq -> "eq"
     AbstractExtern -> "extern"
     AbstractFunc -> "func"
-    AbstractI31 -> "i32"
+    AbstractI31 -> "i31"
     AbstractNoExtern -> "noextern"
     AbstractNoFunc -> "nofunc"
     AbstractNone -> "none"
@@ -2141,7 +2238,7 @@ fn field_type_to_string(ft: FieldType) {
     ValueType(value_type: vt, ..) -> value_type_to_string(vt)
   }
   case ft.mutable {
-    Mutable -> "(mut" <> st <> ")"
+    Mutable -> "(mut " <> st <> ")"
     Immutable -> st
   }
 }
@@ -2150,6 +2247,35 @@ fn packed_type_to_string(pt: PackedType) -> String {
   case pt {
     I8 -> "i8"
     I16 -> "i16"
+  }
+}
+
+fn composite_type_to_string(ct: CompositeType) -> String {
+  case ct {
+    Func(name:, params:, result:) ->
+      [
+        ["(func"],
+        list.map(params, fn(param) {
+          "(param " <> value_type_to_string(param) <> ")"
+        }),
+        list.map(result, fn(result) {
+          "(result " <> value_type_to_string(result) <> ")"
+        }),
+      ]
+      |> list.flatten
+      |> string.join(" ")
+      <> ")"
+    Array(name:, item_type:) ->
+      "(array " <> field_type_to_string(item_type) <> ")"
+    Struct(name:, field_types:) ->
+      [
+        "(struct",
+        ..list.map(field_types, fn(field) {
+          "(field " <> field_type_to_string(field) <> ")"
+        })
+      ]
+      |> string.join(" ")
+      <> ")"
   }
 }
 
