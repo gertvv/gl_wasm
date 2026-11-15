@@ -526,6 +526,8 @@ pub type Instruction {
   I32Xor
   I32ShL
   I32ShRS
+  I32ShRU
+  @deprecated("use I32ShRU instead")
   I32ShLU
   I32RotL
   I32RotR
@@ -544,6 +546,8 @@ pub type Instruction {
   I64Xor
   I64ShL
   I64ShRS
+  I64ShRU
+  @deprecated("use I64ShRU instead")
   I64ShLU
   I64RotL
   I64RotR
@@ -675,7 +679,17 @@ pub fn add_type(
   mb: ModuleBuilder,
   t: CompositeType,
 ) -> Result(#(ModuleBuilder, Int), String) {
-  use #(mb, indices) <- result.map(add_type_group(mb, [t]))
+  add_sub_type(mb, SubFinal([], t))
+}
+
+/// Adds a sub-type to the module
+///
+/// Can be done any time before creating a function that uses it.
+pub fn add_sub_type(
+  mb: ModuleBuilder,
+  t: SubType,
+) -> Result(#(ModuleBuilder, Int), String) {
+  use #(mb, indices) <- result.map(add_sub_type_group(mb, [t]))
   let assert [index] = indices
   #(mb, index)
 }
@@ -1721,6 +1735,7 @@ pub fn add_instruction(
     | I32Xor
     | I32ShL
     | I32ShRS
+    | I32ShRU
     | I32ShLU
     | I32RotL
     | I32RotR -> pop_push_known(fb, [I32, I32], [I32])
@@ -1737,6 +1752,7 @@ pub fn add_instruction(
     | I64Xor
     | I64ShL
     | I64ShRS
+    | I64ShRU
     | I64ShLU
     | I64RotL
     | I64RotR -> pop_push_known(fb, [I64, I64], [I64])
@@ -3706,7 +3722,7 @@ fn encode_instruction(instr: Instruction) -> BytesTree {
     I32Xor -> bt(code_instr_i32_xor)
     I32ShL -> bt(code_instr_i32_sh_l)
     I32ShRS -> bt(code_instr_i32_sh_r_s)
-    I32ShLU -> bt(code_instr_i32_sh_r_u)
+    I32ShRU | I32ShLU -> bt(code_instr_i32_sh_r_u)
     I32RotL -> bt(code_instr_i32_rot_l)
     I32RotR -> bt(code_instr_i32_rot_r)
     I64CntLZ -> bt(code_instr_i64_cnt_lz)
@@ -3724,7 +3740,7 @@ fn encode_instruction(instr: Instruction) -> BytesTree {
     I64Xor -> bt(code_instr_i64_xor)
     I64ShL -> bt(code_instr_i64_sh_l)
     I64ShRS -> bt(code_instr_i64_sh_r_s)
-    I64ShLU -> bt(code_instr_i64_sh_r_u)
+    I64ShRU | I64ShLU -> bt(code_instr_i64_sh_r_u)
     I64RotL -> bt(code_instr_i64_rot_l)
     I64RotR -> bt(code_instr_i64_rot_r)
     F32Abs -> bt(code_instr_f32_abs)
@@ -4129,7 +4145,7 @@ pub fn instruction_to_string(instr: Instruction) -> String {
     I32Xor -> "i32.xor"
     I32ShL -> "i32.shl"
     I32ShRS -> "i32.shr_s"
-    I32ShLU -> "i32.shr_u"
+    I32ShRU | I32ShLU -> "i32.shr_u"
     I32RotL -> "i32.rotl"
     I32RotR -> "i32.rotr"
     I64CntLZ -> "i64.clz"
@@ -4147,7 +4163,7 @@ pub fn instruction_to_string(instr: Instruction) -> String {
     I64Xor -> "i64.xor"
     I64ShL -> "i64.shl"
     I64ShRS -> "i64.shr_s"
-    I64ShLU -> "i64.shr_u"
+    I64ShRU | I64ShLU -> "i64.shr_u"
     I64RotL -> "i64.rotl"
     I64RotR -> "i64.rotr"
     F32Abs -> "f32.abs"

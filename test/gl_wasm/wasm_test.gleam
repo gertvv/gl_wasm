@@ -1,6 +1,5 @@
 import birdie
 import gl_wasm/wasm
-import gl_wasm/wasm/def
 import gleam/bytes_tree
 import gleam/list
 import gleam/option.{None, Some}
@@ -1517,6 +1516,170 @@ pub fn type_rec_match_recursive_f_test() {
     wasm.create_global_builder(mb, None, wasm.Immutable, ft1_ref)
   let assert Error("Expected (ref 0) at height 0 but got (ref 2)") =
     list.try_fold([wasm.RefFunc(f_idx), wasm.End], gb, wasm.add_instruction)
+}
+
+// WASM testsuite/type-subtyping.wast #1
+pub fn type_subtyping_definitions_a_test() {
+  let mb = wasm.create_module_builder(None)
+  let assert Ok(_) =
+    list.try_fold(
+      [
+        // $e0
+        wasm.SubOpen(
+          [],
+          wasm.Array(None, wasm.ValueType(None, wasm.Immutable, wasm.I32)),
+        ),
+        // $e1
+        wasm.SubOpen(
+          [0],
+          wasm.Array(None, wasm.ValueType(None, wasm.Immutable, wasm.I32)),
+        ),
+        // $e2
+        wasm.SubOpen(
+          [],
+          wasm.Array(
+            None,
+            wasm.ValueType(
+              None,
+              wasm.Immutable,
+              // anyref
+              wasm.Ref(wasm.Nullable(wasm.AbstractAny)),
+            ),
+          ),
+        ),
+        // $e3
+        wasm.SubOpen(
+          [],
+          wasm.Array(
+            None,
+            wasm.ValueType(
+              None,
+              wasm.Immutable,
+              wasm.Ref(wasm.Nullable(wasm.ConcreteType(0))),
+            ),
+          ),
+        ),
+        // $e4
+        wasm.SubOpen(
+          [],
+          wasm.Array(
+            None,
+            wasm.ValueType(
+              None,
+              wasm.Immutable,
+              // anyref
+              wasm.Ref(wasm.NonNull(wasm.ConcreteType(1))),
+            ),
+          ),
+        ),
+        // $m1
+        wasm.SubOpen(
+          [],
+          wasm.Array(None, wasm.ValueType(None, wasm.Mutable, wasm.I32)),
+        ),
+        // $e1
+        wasm.SubOpen(
+          [5],
+          wasm.Array(None, wasm.ValueType(None, wasm.Mutable, wasm.I32)),
+        ),
+      ],
+      mb,
+      fn(mb, t) {
+        wasm.add_sub_type(mb, t)
+        |> result.map(pair.first)
+      },
+    )
+}
+
+// WASM testsuite/type-subtyping.wast #2
+pub fn type_subtyping_definitions_b_test() {
+  let mb = wasm.create_module_builder(None)
+  let assert Ok(_) =
+    list.try_fold(
+      [
+        wasm.SubOpen([], wasm.Struct(None, [])),
+        wasm.SubOpen([0], wasm.Struct(None, [])),
+        wasm.SubOpen(
+          [1],
+          wasm.Struct(None, [wasm.ValueType(None, wasm.Immutable, wasm.I32)]),
+        ),
+        wasm.SubOpen(
+          [2],
+          wasm.Struct(None, [
+            wasm.ValueType(None, wasm.Immutable, wasm.I32),
+            wasm.ValueType(
+              None,
+              wasm.Immutable,
+              wasm.Ref(wasm.Nullable(wasm.ConcreteType(0))),
+            ),
+          ]),
+        ),
+        wasm.SubOpen(
+          [3],
+          wasm.Struct(None, [
+            wasm.ValueType(None, wasm.Immutable, wasm.I32),
+            wasm.ValueType(
+              None,
+              wasm.Immutable,
+              wasm.Ref(wasm.NonNull(wasm.ConcreteType(0))),
+            ),
+            wasm.ValueType(None, wasm.Mutable, wasm.I64),
+          ]),
+        ),
+        wasm.SubOpen(
+          [4],
+          wasm.Struct(None, [
+            wasm.ValueType(None, wasm.Immutable, wasm.I32),
+            wasm.ValueType(
+              None,
+              wasm.Immutable,
+              wasm.Ref(wasm.NonNull(wasm.ConcreteType(1))),
+            ),
+            wasm.ValueType(None, wasm.Mutable, wasm.I64),
+          ]),
+        ),
+      ],
+      mb,
+      fn(mb, t) { wasm.add_sub_type(mb, t) |> result.map(pair.first) },
+    )
+}
+
+// WASM testsuite/type-subtyping.wast #3
+pub fn type_subtyping_definitions_c_test() {
+  let mb = wasm.create_module_builder(None)
+  let assert Ok(_) =
+    list.try_fold(
+      [
+        wasm.SubOpen([], wasm.Struct(None, [])),
+        wasm.SubOpen([0], wasm.Struct(None, [])),
+        wasm.SubOpen(
+          [],
+          wasm.Func(None, [wasm.Ref(wasm.NonNull(wasm.ConcreteType(1)))], [
+            wasm.Ref(wasm.Nullable(wasm.AbstractAny)),
+          ]),
+        ),
+        wasm.SubOpen(
+          [2],
+          wasm.Func(None, [wasm.Ref(wasm.NonNull(wasm.ConcreteType(0)))], [
+            wasm.Ref(wasm.NonNull(wasm.AbstractAny)),
+          ]),
+        ),
+        wasm.SubOpen(
+          [3],
+          wasm.Func(None, [wasm.Ref(wasm.Nullable(wasm.ConcreteType(0)))], [
+            wasm.Ref(wasm.NonNull(wasm.ConcreteType(0))),
+          ]),
+        ),
+        wasm.SubOpen(
+          [4],
+          wasm.Func(None, [wasm.Ref(wasm.Nullable(wasm.AbstractStruct))], [
+            wasm.Ref(wasm.NonNull(wasm.ConcreteType(1))),
+          ]),
+        ),
+      ],
+      mb,
+      fn(mb, t) { wasm.add_sub_type(mb, t) |> result.map(pair.first) },
+    )
 }
 
 const magic = <<0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00>>
