@@ -2,4 +2,4 @@
 "npm:binaryen" = "118"
 elixir = "latest"
 erlang = "latest"
-gleam = "1.14"
+gleam = "1.19"

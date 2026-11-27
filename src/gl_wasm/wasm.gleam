@@ -744,7 +744,12 @@ pub fn add_sub_type_group(
       next_type_index: mb.next_type_index + list.length(group),
       def:,
     ),
-    list.range(mb.next_type_index, mb.next_type_index + list.length(group) - 1),
+    list.reverse(int.range(
+      mb.next_type_index,
+      mb.next_type_index + list.length(group),
+      [],
+      list.prepend,
+    )),
   )
 }
 
@@ -1457,7 +1462,8 @@ pub fn add_instruction(
       use st <- result.try(get_type(fb, type_index))
       use pt <- result.try(get_struct_field_type(st, type_index, field_index))
       use ft <- result.try(case pt {
-        PackedType(mutable: Immutable, ..) | ValueType(mutable: Immutable, ..) ->
+        PackedType(mutable: Immutable, ..)
+        | ValueType(mutable: Immutable, ..) ->
           Error("struct.set on immutable field")
         PackedType(mutable: Mutable, ..) -> Ok(I32)
         ValueType(mutable: Mutable, value_type:, ..) -> Ok(value_type)
@@ -2016,7 +2022,11 @@ fn push_many(fb, vals) {
   CodeBuilder(..fb, value_stack: list.append(vals, fb.value_stack))
 }
 
-fn pop_push_known(fb: CodeBuilder, pop: List(ValueType), push: List(ValueType)) {
+fn pop_push_known(
+  fb: CodeBuilder,
+  pop: List(ValueType),
+  push: List(ValueType),
+) {
   pop_push(fb, list.map(pop, Known), list.map(push, Known))
 }
 
@@ -3871,7 +3881,10 @@ fn encode_names(mb: ModuleBuilder) -> BytesTree {
   |> bytes_tree.concat
 }
 
-fn encode_name_subsection(data: BytesTree, subsection_id: BitArray) -> BytesTree {
+fn encode_name_subsection(
+  data: BytesTree,
+  subsection_id: BitArray,
+) -> BytesTree {
   case data == bytes_tree.new() {
     True -> data
     False -> data |> prepend_byte_size |> bytes_tree.prepend(subsection_id)
