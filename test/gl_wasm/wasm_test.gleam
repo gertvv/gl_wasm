@@ -420,7 +420,7 @@ pub fn add_and_init_memory_test() {
       wasm.I32Const(zero),
       wasm.I32Const(zero),
       wasm.I32Const(four),
-      wasm.MemoryInit(0),
+      wasm.MemoryInit(0, 0),
       wasm.End,
     ],
     fb,
@@ -461,7 +461,7 @@ pub fn can_not_reference_undefined_data_test() {
       wasm.I32Const(zero),
       wasm.I32Const(zero),
       wasm.I32Const(four),
-      wasm.MemoryInit(0),
+      wasm.MemoryInit(0, 0),
     ],
     fb,
     wasm.add_instruction,
@@ -2002,7 +2002,7 @@ pub fn emit_data_and_memory_test() {
         // number of bytes
         wasm.GlobalGet(0),
         // get bytes from data segment 0
-        wasm.MemoryInit(0),
+        wasm.MemoryInit(0, 0),
         // return length
         wasm.GlobalGet(0),
         // terminate the function
@@ -2075,7 +2075,7 @@ pub fn active_memory_init_test() {
         // number of bytes
         wasm.GlobalGet(0),
         // get bytes initialized memory
-        wasm.MemoryCopy,
+        wasm.MemoryCopy(0, 0),
         // return length
         wasm.GlobalGet(0),
         // terminate the function

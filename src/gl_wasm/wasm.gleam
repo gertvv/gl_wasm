@@ -442,34 +442,34 @@ pub type Instruction {
   ElemDrop(element_index: Int)
   //
   // Memory instructions
-  I32Load(offset: Int, align: Int)
-  I64Load(offset: Int, align: Int)
-  F32Load(offset: Int, align: Int)
-  F64Load(offset: Int, align: Int)
-  I32Load8S(offset: Int, align: Int)
-  I32Load8U(offset: Int, align: Int)
-  I32Load16S(offset: Int, align: Int)
-  I32Load16U(offset: Int, align: Int)
-  I64Load8S(offset: Int, align: Int)
-  I64Load8U(offset: Int, align: Int)
-  I64Load16S(offset: Int, align: Int)
-  I64Load16U(offset: Int, align: Int)
-  I64Load32S(offset: Int, align: Int)
-  I64Load32U(offset: Int, align: Int)
-  I32Store(offset: Int, align: Int)
-  I64Store(offset: Int, align: Int)
-  F32Store(offset: Int, align: Int)
-  F64Store(offset: Int, align: Int)
-  I32Store8(offset: Int, align: Int)
-  I32Store16(offset: Int, align: Int)
-  I64Store8(offset: Int, align: Int)
-  I64Store16(offset: Int, align: Int)
-  I64Store32(offset: Int, align: Int)
-  MemorySize
-  MemoryGrow
-  MemoryFill
-  MemoryCopy
-  MemoryInit(data_index: Int)
+  I32Load(memory_index: Int, offset: Int, align: Int)
+  I64Load(memory_index: Int, offset: Int, align: Int)
+  F32Load(memory_index: Int, offset: Int, align: Int)
+  F64Load(memory_index: Int, offset: Int, align: Int)
+  I32Load8S(memory_index: Int, offset: Int, align: Int)
+  I32Load8U(memory_index: Int, offset: Int, align: Int)
+  I32Load16S(memory_index: Int, offset: Int, align: Int)
+  I32Load16U(memory_index: Int, offset: Int, align: Int)
+  I64Load8S(memory_index: Int, offset: Int, align: Int)
+  I64Load8U(memory_index: Int, offset: Int, align: Int)
+  I64Load16S(memory_index: Int, offset: Int, align: Int)
+  I64Load16U(memory_index: Int, offset: Int, align: Int)
+  I64Load32S(memory_index: Int, offset: Int, align: Int)
+  I64Load32U(memory_index: Int, offset: Int, align: Int)
+  I32Store(memory_index: Int, offset: Int, align: Int)
+  I64Store(memory_index: Int, offset: Int, align: Int)
+  F32Store(memory_index: Int, offset: Int, align: Int)
+  F64Store(memory_index: Int, offset: Int, align: Int)
+  I32Store8(memory_index: Int, offset: Int, align: Int)
+  I32Store16(memory_index: Int, offset: Int, align: Int)
+  I64Store8(memory_index: Int, offset: Int, align: Int)
+  I64Store16(memory_index: Int, offset: Int, align: Int)
+  I64Store32(memory_index: Int, offset: Int, align: Int)
+  MemorySize(memory_index: Int)
+  MemoryGrow(memory_index: Int)
+  MemoryFill(memory_index: Int)
+  MemoryCopy(memory_index: Int, source_memory_index: Int)
+  MemoryInit(memory_index: Int, data_index: Int)
   DataDrop(data_index: Int)
   //
   // Numeric instructions
@@ -1637,84 +1637,97 @@ pub fn add_instruction(
     ElemDrop(element_index) ->
       get_element(fb, element_index)
       |> result.map(fn(_) { fb })
-    I32Load(offset, align) ->
-      validate_memargs(fb, 32, offset, align)
+    I32Load(memory_index, offset, align) ->
+      validate_memargs(fb, memory_index, 32, offset, align)
       |> result.try(pop_push_known(_, [I32], [I32]))
-    I64Load(offset, align) ->
-      validate_memargs(fb, 64, offset, align)
+    I64Load(memory_index, offset, align) ->
+      validate_memargs(fb, memory_index, 64, offset, align)
       |> result.try(pop_push_known(_, [I32], [I64]))
-    F32Load(offset, align) ->
-      validate_memargs(fb, 32, offset, align)
+    F32Load(memory_index, offset, align) ->
+      validate_memargs(fb, memory_index, 32, offset, align)
       |> result.try(pop_push_known(_, [I32], [F32]))
-    F64Load(offset, align) ->
-      validate_memargs(fb, 64, offset, align)
+    F64Load(memory_index, offset, align) ->
+      validate_memargs(fb, memory_index, 64, offset, align)
       |> result.try(pop_push_known(_, [I32], [F64]))
-    I32Load8S(offset, align) ->
-      validate_memargs(fb, 8, offset, align)
+    I32Load8S(memory_index, offset, align) ->
+      validate_memargs(fb, memory_index, 8, offset, align)
       |> result.try(pop_push_known(_, [I32], [I32]))
-    I32Load8U(offset, align) ->
-      validate_memargs(fb, 8, offset, align)
+    I32Load8U(memory_index, offset, align) ->
+      validate_memargs(fb, memory_index, 8, offset, align)
       |> result.try(pop_push_known(_, [I32], [I32]))
-    I32Load16S(offset, align) ->
-      validate_memargs(fb, 16, offset, align)
+    I32Load16S(memory_index, offset, align) ->
+      validate_memargs(fb, memory_index, 16, offset, align)
       |> result.try(pop_push_known(_, [I32], [I32]))
-    I32Load16U(offset, align) ->
-      validate_memargs(fb, 16, offset, align)
+    I32Load16U(memory_index, offset, align) ->
+      validate_memargs(fb, memory_index, 16, offset, align)
       |> result.try(pop_push_known(_, [I32], [I32]))
-    I64Load8S(offset, align) ->
-      validate_memargs(fb, 8, offset, align)
+    I64Load8S(offset, memory_index, align) ->
+      validate_memargs(fb, memory_index, 8, offset, align)
       |> result.try(pop_push_known(_, [I32], [I32]))
-    I64Load8U(offset, align) ->
-      validate_memargs(fb, 8, offset, align)
+    I64Load8U(memory_index, offset, align) ->
+      validate_memargs(fb, memory_index, 8, offset, align)
       |> result.try(pop_push_known(_, [I32], [I32]))
-    I64Load16S(offset, align) ->
-      validate_memargs(fb, 16, offset, align)
+    I64Load16S(memory_index, offset, align) ->
+      validate_memargs(fb, memory_index, 16, offset, align)
       |> result.try(pop_push_known(_, [I32], [I32]))
-    I64Load16U(offset, align) ->
-      validate_memargs(fb, 16, offset, align)
+    I64Load16U(memory_index, offset, align) ->
+      validate_memargs(fb, memory_index, 16, offset, align)
       |> result.try(pop_push_known(_, [I32], [I32]))
-    I64Load32S(offset, align) ->
-      validate_memargs(fb, 32, offset, align)
+    I64Load32S(memory_index, offset, align) ->
+      validate_memargs(fb, memory_index, 32, offset, align)
       |> result.try(pop_push_known(_, [I32], [I32]))
-    I64Load32U(offset, align) ->
-      validate_memargs(fb, 32, offset, align)
+    I64Load32U(memory_index, offset, align) ->
+      validate_memargs(fb, memory_index, 32, offset, align)
       |> result.try(pop_push_known(_, [I32], [I32]))
-    I32Store(offset, align) ->
-      validate_memargs(fb, 32, offset, align)
+    I32Store(memory_index, offset, align) ->
+      validate_memargs(fb, memory_index, 32, offset, align)
       |> result.try(pop_push_known(_, [I32, I32], []))
-    I64Store(offset, align) ->
-      validate_memargs(fb, 64, offset, align)
+    I64Store(memory_index, offset, align) ->
+      validate_memargs(fb, memory_index, 64, offset, align)
       |> result.try(pop_push_known(_, [I32, I64], []))
-    F32Store(offset, align) ->
-      validate_memargs(fb, 32, offset, align)
+    F32Store(memory_index, offset, align) ->
+      validate_memargs(fb, memory_index, 32, offset, align)
       |> result.try(pop_push_known(_, [I32, F32], []))
-    F64Store(offset, align) ->
-      validate_memargs(fb, 64, offset, align)
+    F64Store(memory_index, offset, align) ->
+      validate_memargs(fb, memory_index, 64, offset, align)
       |> result.try(pop_push_known(_, [I32, F64], []))
-    I32Store8(offset, align) ->
-      validate_memargs(fb, 8, offset, align)
+    I32Store8(memory_index, offset, align) ->
+      validate_memargs(fb, memory_index, 8, offset, align)
       |> result.try(pop_push_known(_, [I32, I32], []))
-    I32Store16(offset, align) ->
-      validate_memargs(fb, 16, offset, align)
+    I32Store16(memory_index, offset, align) ->
+      validate_memargs(fb, memory_index, 16, offset, align)
       |> result.try(pop_push_known(_, [I32, I32], []))
-    I64Store8(offset, align) ->
-      validate_memargs(fb, 8, offset, align)
+    I64Store8(memory_index, offset, align) ->
+      validate_memargs(fb, memory_index, 8, offset, align)
       |> result.try(pop_push_known(_, [I32, I64], []))
-    I64Store16(offset, align) ->
-      validate_memargs(fb, 16, offset, align)
+    I64Store16(memory_index, offset, align) ->
+      validate_memargs(fb, memory_index, 16, offset, align)
       |> result.try(pop_push_known(_, [I32, I64], []))
-    I64Store32(offset, align) ->
-      validate_memargs(fb, 32, offset, align)
+    I64Store32(memory_index, offset, align) ->
+      validate_memargs(fb, memory_index, 32, offset, align)
       |> result.try(pop_push_known(_, [I32, I64], []))
-    MemorySize -> check_memory(fb) |> result.map(push_one(_, Known(I32)))
-    MemoryGrow ->
-      check_memory(fb) |> result.try(pop_push_known(_, [I32], [I32]))
-    MemoryFill | MemoryCopy ->
-      check_memory(fb) |> result.try(pop_push_known(_, [I32, I32, I32], []))
-    MemoryInit(data_index) ->
-      check_memory(fb)
-      |> result.try(get_data(_, data_index))
-      |> result.try(fn(_) { pop_push_known(fb, [I32, I32, I32], []) })
+    MemorySize(memory_index) -> {
+      use _mem <- result.map(get_memory(fb, memory_index))
+      push_one(fb, Known(I32))
+    }
+    MemoryGrow(memory_index) -> {
+      use _mem <- result.try(get_memory(fb, memory_index))
+      pop_push_known(fb, [I32], [I32])
+    }
+    MemoryFill(memory_index) -> {
+      use _mem <- result.try(get_memory(fb, memory_index))
+      pop_push_known(fb, [I32, I32, I32], [])
+    }
+    MemoryCopy(memory_index, source_memory_index) -> {
+      use _mem <- result.try(get_memory(fb, memory_index))
+      use _mem <- result.try(get_memory(fb, source_memory_index))
+      pop_push_known(fb, [I32, I32, I32], [])
+    }
+    MemoryInit(memory_index:, data_index:) -> {
+      use _mem <- result.try(get_memory(fb, memory_index))
+      use _data <- result.try(get_data(fb, data_index))
+      pop_push_known(fb, [I32, I32, I32], [])
+    }
     DataDrop(data_index) -> get_data(fb, data_index) |> result.replace(fb)
     I32Const(_) -> pop_push_known(fb, [], [I32])
     I64Const(_) -> pop_push_known(fb, [], [I64])
@@ -1972,18 +1985,22 @@ fn get_local(fb: CodeBuilder, local_index: Int) -> Result(ValueType, String) {
   )
 }
 
-fn check_memory(fb: CodeBuilder) -> Result(CodeBuilder, String) {
-  get_memory_by_index(fb.module_builder, 0)
-  |> result.replace(fb)
+fn get_memory(
+  fb: CodeBuilder,
+  memory_index: Int,
+) -> Result(MemoryDefinition, String) {
+  get_memory_by_index(fb.module_builder, memory_index)
 }
 
 fn validate_memargs(
   fb: CodeBuilder,
+  memory_index: Int,
   bit_width: Int,
   offset: Int,
   align: Int,
 ) -> Result(CodeBuilder, String) {
-  use fb <- result.try(check_memory(fb))
+  use _mem <- result.try(get_memory(fb, memory_index))
+  // TODO: account for address_type
   case
     int.bitwise_shift_left(1, align) <= bit_width / 8,
     offset <= int32_u_max
@@ -3614,65 +3631,78 @@ fn encode_instruction(instr: Instruction) -> BytesTree {
     }
     //
     // Memory instructions
-    I32Load(offset, align) ->
-      emit_load_store(code_instr_i32_load, offset, align)
-    I64Load(offset, align) ->
-      emit_load_store(code_instr_i64_load, offset, align)
-    F32Load(offset, align) ->
-      emit_load_store(code_instr_f32_load, offset, align)
-    F64Load(offset, align) ->
-      emit_load_store(code_instr_f64_load, offset, align)
-    I32Load8S(offset, align) ->
-      emit_load_store(code_instr_i32_load8_s, offset, align)
-    I32Load8U(offset, align) ->
-      emit_load_store(code_instr_i32_load8_u, offset, align)
-    I32Load16S(offset, align) ->
-      emit_load_store(code_instr_i32_load16_s, offset, align)
-    I32Load16U(offset, align) ->
-      emit_load_store(code_instr_i32_load16_u, offset, align)
-    I64Load8S(offset, align) ->
-      emit_load_store(code_instr_i64_load8_s, offset, align)
-    I64Load8U(offset, align) ->
-      emit_load_store(code_instr_i64_load8_u, offset, align)
-    I64Load16S(offset, align) ->
-      emit_load_store(code_instr_i64_load16_s, offset, align)
-    I64Load16U(offset, align) ->
-      emit_load_store(code_instr_i64_load16_u, offset, align)
-    I64Load32S(offset, align) ->
-      emit_load_store(code_instr_i64_load32_s, offset, align)
-    I64Load32U(offset, align) ->
-      emit_load_store(code_instr_i64_load32_u, offset, align)
-    I32Store(offset, align) ->
-      emit_load_store(code_instr_i32_store, offset, align)
-    I64Store(offset, align) ->
-      emit_load_store(code_instr_i64_store, offset, align)
-    F32Store(offset, align) ->
-      emit_load_store(code_instr_f32_store, offset, align)
-    F64Store(offset, align) ->
-      emit_load_store(code_instr_f64_store, offset, align)
-    I32Store8(offset, align) ->
-      emit_load_store(code_instr_i32_store8, offset, align)
-    I32Store16(offset, align) ->
-      emit_load_store(code_instr_i32_store16, offset, align)
-    I64Store8(offset, align) ->
-      emit_load_store(code_instr_i64_store8, offset, align)
-    I64Store16(offset, align) ->
-      emit_load_store(code_instr_i64_store16, offset, align)
-    I64Store32(offset, align) ->
-      emit_load_store(code_instr_i64_store32, offset, align)
-    MemorySize ->
-      bytes_tree.concat_bit_arrays([code_instr_memory_size, <<0x00>>])
-    MemoryGrow ->
-      bytes_tree.concat_bit_arrays([code_instr_memory_grow, <<0x00>>])
-    MemoryFill ->
-      bytes_tree.concat_bit_arrays([code_instr_memory_fill, <<0x00>>])
-    MemoryCopy ->
-      bytes_tree.concat_bit_arrays([code_instr_memory_copy, <<0x00>>, <<0x00>>])
-    MemoryInit(data_index) ->
+    I32Load(memory_index, offset, align) ->
+      emit_load_store(code_instr_i32_load, memory_index, offset, align)
+    I64Load(memory_index, offset, align) ->
+      emit_load_store(code_instr_i64_load, memory_index, offset, align)
+    F32Load(memory_index, offset, align) ->
+      emit_load_store(code_instr_f32_load, memory_index, offset, align)
+    F64Load(memory_index, offset, align) ->
+      emit_load_store(code_instr_f64_load, memory_index, offset, align)
+    I32Load8S(memory_index, offset, align) ->
+      emit_load_store(code_instr_i32_load8_s, memory_index, offset, align)
+    I32Load8U(memory_index, offset, align) ->
+      emit_load_store(code_instr_i32_load8_u, memory_index, offset, align)
+    I32Load16S(memory_index, offset, align) ->
+      emit_load_store(code_instr_i32_load16_s, memory_index, offset, align)
+    I32Load16U(memory_index, offset, align) ->
+      emit_load_store(code_instr_i32_load16_u, memory_index, offset, align)
+    I64Load8S(memory_index, offset, align) ->
+      emit_load_store(code_instr_i64_load8_s, memory_index, offset, align)
+    I64Load8U(memory_index, offset, align) ->
+      emit_load_store(code_instr_i64_load8_u, memory_index, offset, align)
+    I64Load16S(memory_index, offset, align) ->
+      emit_load_store(code_instr_i64_load16_s, memory_index, offset, align)
+    I64Load16U(memory_index, offset, align) ->
+      emit_load_store(code_instr_i64_load16_u, memory_index, offset, align)
+    I64Load32S(memory_index, offset, align) ->
+      emit_load_store(code_instr_i64_load32_s, memory_index, offset, align)
+    I64Load32U(memory_index, offset, align) ->
+      emit_load_store(code_instr_i64_load32_u, memory_index, offset, align)
+    I32Store(memory_index, offset, align) ->
+      emit_load_store(code_instr_i32_store, memory_index, offset, align)
+    I64Store(memory_index, offset, align) ->
+      emit_load_store(code_instr_i64_store, memory_index, offset, align)
+    F32Store(memory_index, offset, align) ->
+      emit_load_store(code_instr_f32_store, memory_index, offset, align)
+    F64Store(memory_index, offset, align) ->
+      emit_load_store(code_instr_f64_store, memory_index, offset, align)
+    I32Store8(memory_index, offset, align) ->
+      emit_load_store(code_instr_i32_store8, memory_index, offset, align)
+    I32Store16(memory_index, offset, align) ->
+      emit_load_store(code_instr_i32_store16, memory_index, offset, align)
+    I64Store8(memory_index, offset, align) ->
+      emit_load_store(code_instr_i64_store8, memory_index, offset, align)
+    I64Store16(memory_index, offset, align) ->
+      emit_load_store(code_instr_i64_store16, memory_index, offset, align)
+    I64Store32(memory_index, offset, align) ->
+      emit_load_store(code_instr_i64_store32, memory_index, offset, align)
+    MemorySize(memory_index) ->
+      bytes_tree.concat_bit_arrays([
+        code_instr_memory_size,
+        leb128_encode_unsigned(memory_index),
+      ])
+    MemoryGrow(memory_index) ->
+      bytes_tree.concat_bit_arrays([
+        code_instr_memory_grow,
+        leb128_encode_unsigned(memory_index),
+      ])
+    MemoryFill(memory_index) ->
+      bytes_tree.concat_bit_arrays([
+        code_instr_memory_fill,
+        leb128_encode_unsigned(memory_index),
+      ])
+    MemoryCopy(memory_index, source_memory_index) ->
+      bytes_tree.concat_bit_arrays([
+        code_instr_memory_copy,
+        leb128_encode_unsigned(memory_index),
+        leb128_encode_unsigned(source_memory_index),
+      ])
+    MemoryInit(memory_index, data_index) ->
       bytes_tree.concat_bit_arrays([
         code_instr_memory_init,
         leb128_encode_unsigned(data_index),
-        <<0x00>>,
+        leb128_encode_unsigned(memory_index),
       ])
     DataDrop(data_index) ->
       bytes_tree.concat_bit_arrays([
@@ -3806,12 +3836,27 @@ fn encode_instruction(instr: Instruction) -> BytesTree {
   }
 }
 
-fn emit_load_store(instr: BitArray, offset: Int, align: Int) -> BytesTree {
-  bytes_tree.concat_bit_arrays([
-    instr,
-    leb128_encode_unsigned(align),
-    leb128_encode_unsigned(offset),
-  ])
+fn emit_load_store(
+  instr: BitArray,
+  memory_index: Int,
+  offset: Int,
+  align: Int,
+) -> BytesTree {
+  case memory_index == 0 {
+    True ->
+      bytes_tree.concat_bit_arrays([
+        instr,
+        leb128_encode_unsigned(align),
+        leb128_encode_unsigned(offset),
+      ])
+    False ->
+      bytes_tree.concat_bit_arrays([
+        instr,
+        leb128_encode_unsigned(align + 64),
+        leb128_encode_unsigned(memory_index),
+        leb128_encode_unsigned(offset),
+      ])
+  }
 }
 
 fn encode_block_type(t: BlockType) -> BytesTree {
@@ -3983,8 +4028,16 @@ fn instr_block(name, block_type: BlockType) {
   }
 }
 
-fn instr_mem(name, offset, align) {
+fn instr_mem(name, memory_index) {
   name
+  <> case memory_index == 0 {
+    True -> ""
+    False -> " " <> int.to_string(memory_index)
+  }
+}
+
+fn instr_load_store(name, memory_index, offset, align) {
+  instr_mem(name, memory_index)
   <> " offset="
   <> int.to_string(offset)
   <> " align="
@@ -4092,34 +4145,65 @@ pub fn instruction_to_string(instr: Instruction) -> String {
     ElemDrop(element_index) -> instr1("elem.drop", element_index)
     //
     // Memory instructions
-    I32Load(offset, align) -> instr_mem("i32.load", offset, align)
-    I64Load(offset, align) -> instr_mem("i64.load", offset, align)
-    F32Load(offset, align) -> instr_mem("f32.load", offset, align)
-    F64Load(offset, align) -> instr_mem("f64.load", offset, align)
-    I32Load8S(offset, align) -> instr_mem("i32.load8_s", offset, align)
-    I32Load8U(offset, align) -> instr_mem("i32.load8_u", offset, align)
-    I32Load16S(offset, align) -> instr_mem("i32.load16_s", offset, align)
-    I32Load16U(offset, align) -> instr_mem("i32.load16_u", offset, align)
-    I64Load8S(offset, align) -> instr_mem("i64.load8_s", offset, align)
-    I64Load8U(offset, align) -> instr_mem("i64.load8_u", offset, align)
-    I64Load16S(offset, align) -> instr_mem("i64.load16_s", offset, align)
-    I64Load16U(offset, align) -> instr_mem("i64.load16_u", offset, align)
-    I64Load32S(offset, align) -> instr_mem("i64.load32_s", offset, align)
-    I64Load32U(offset, align) -> instr_mem("i64.load32_u", offset, align)
-    I32Store(offset, align) -> instr_mem("i32.store", offset, align)
-    I64Store(offset, align) -> instr_mem("i64.store", offset, align)
-    F32Store(offset, align) -> instr_mem("f32.store", offset, align)
-    F64Store(offset, align) -> instr_mem("f64.store", offset, align)
-    I32Store8(offset, align) -> instr_mem("i32.store8", offset, align)
-    I32Store16(offset, align) -> instr_mem("i32.store16", offset, align)
-    I64Store8(offset, align) -> instr_mem("i64.store8", offset, align)
-    I64Store16(offset, align) -> instr_mem("i64.store16", offset, align)
-    I64Store32(offset, align) -> instr_mem("i64.store32", offset, align)
-    MemorySize -> "memory.size"
-    MemoryGrow -> "memory.grow"
-    MemoryFill -> "memory.fill"
-    MemoryCopy -> "memory.copy"
-    MemoryInit(data_index) -> instr1("memory.init", data_index)
+    I32Load(memory_index, offset, align) ->
+      instr_load_store("i32.load", memory_index, offset, align)
+    I64Load(memory_index, offset, align) ->
+      instr_load_store("i64.load", memory_index, offset, align)
+    F32Load(memory_index, offset, align) ->
+      instr_load_store("f32.load", memory_index, offset, align)
+    F64Load(memory_index, offset, align) ->
+      instr_load_store("f64.load", memory_index, offset, align)
+    I32Load8S(memory_index, offset, align) ->
+      instr_load_store("i32.load8_s", memory_index, offset, align)
+    I32Load8U(memory_index, offset, align) ->
+      instr_load_store("i32.load8_u", memory_index, offset, align)
+    I32Load16S(memory_index, offset, align) ->
+      instr_load_store("i32.load16_s", memory_index, offset, align)
+    I32Load16U(memory_index, offset, align) ->
+      instr_load_store("i32.load16_u", memory_index, offset, align)
+    I64Load8S(memory_index, offset, align) ->
+      instr_load_store("i64.load8_s", memory_index, offset, align)
+    I64Load8U(memory_index, offset, align) ->
+      instr_load_store("i64.load8_u", memory_index, offset, align)
+    I64Load16S(memory_index, offset, align) ->
+      instr_load_store("i64.load16_s", memory_index, offset, align)
+    I64Load16U(memory_index, offset, align) ->
+      instr_load_store("i64.load16_u", memory_index, offset, align)
+    I64Load32S(memory_index, offset, align) ->
+      instr_load_store("i64.load32_s", memory_index, offset, align)
+    I64Load32U(memory_index, offset, align) ->
+      instr_load_store("i64.load32_u", memory_index, offset, align)
+    I32Store(memory_index, offset, align) ->
+      instr_load_store("i32.store", memory_index, offset, align)
+    I64Store(memory_index, offset, align) ->
+      instr_load_store("i64.store", memory_index, offset, align)
+    F32Store(memory_index, offset, align) ->
+      instr_load_store("f32.store", memory_index, offset, align)
+    F64Store(memory_index, offset, align) ->
+      instr_load_store("f64.store", memory_index, offset, align)
+    I32Store8(memory_index, offset, align) ->
+      instr_load_store("i32.store8", memory_index, offset, align)
+    I32Store16(memory_index, offset, align) ->
+      instr_load_store("i32.store16", memory_index, offset, align)
+    I64Store8(memory_index, offset, align) ->
+      instr_load_store("i64.store8", memory_index, offset, align)
+    I64Store16(memory_index, offset, align) ->
+      instr_load_store("i64.store16", memory_index, offset, align)
+    I64Store32(memory_index, offset, align) ->
+      instr_load_store("i64.store32", memory_index, offset, align)
+    MemorySize(memory_index) -> instr_mem("memory.size", memory_index)
+    MemoryGrow(memory_index) -> instr_mem("memory.grow", memory_index)
+    MemoryFill(memory_index) -> instr_mem("memory.fill", memory_index)
+    MemoryCopy(memory_index, source_memory_index) -> {
+      instr_mem("memory.copy", memory_index)
+      <> case source_memory_index == 0 {
+        True -> ""
+        False -> " " <> int.to_string(source_memory_index)
+      }
+    }
+    MemoryInit(memory_index:, data_index:) -> {
+      instr_mem("memory.init", memory_index) <> " " <> int.to_string(data_index)
+    }
     DataDrop(data_index) -> instr1("data.drop", data_index)
     //
     // Numeric instructions
