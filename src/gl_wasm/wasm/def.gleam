@@ -222,7 +222,7 @@ fn valid_value_type(ctx: Context, rec: List(SubType), vt: ValueType) -> Bool {
   case vt {
     I32 | I64 | F32 | F64 | V128 -> True
     Ref(ref:) -> valid_heap_type(ctx, rec, ref.heap)
-    ValueBottom -> todo
+    ValueBottom -> True
   }
 }
 
@@ -238,7 +238,7 @@ fn valid_heap_type(ctx: Context, rec: List(SubType), ht: HeapType) -> Bool {
     | NoFunc
     | Extern
     | NoExtern -> True
-    HeapBottom -> todo
+    HeapBottom -> True
     Def(def:) -> valid_def_type(ctx, rec, def)
   }
 }
