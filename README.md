@@ -7,75 +7,40 @@ Create binary WebAssembly modules in Gleam.
 
 ## Goals
 
- - Support for the [WebAssembly 3.0 (draft)
- specification](https://wasm-dsl.github.io/spectec/core/), giving priority to
- features that are useful for functional languages, such as GC and return call.
- - Make it as difficult as is reasonably possible to generate invalid
- WebAssembly.
- - Eliminate unnecessary ceremony and performance bottlenecks.
+- Support for the [WebAssembly 3.0
+  specification](https://wasm-dsl.github.io/spectec/core/), giving priority to
+  features that are useful for functional languages, such as GC and return call.
+- Make it as difficult as is reasonably possible to generate invalid
+  WebAssembly.
+- Eliminate unnecessary ceremony and performance bottlenecks.
 
 ## Possible goals
 
- - Parsing binary WebAssembly modules.
- - Debugging support, e.g. DWARF.
- - Component Model and WASI support.
+- Parsing binary WebAssembly modules.
+- Debugging support, e.g. DWARF.
+- Component Model and WASI support.
 
 ## Non-goals
 
- - WASM optimization.
- - Support for WAT (WebAssembly Text format).
+- WASM optimization.
+- Support for WAT (WebAssembly Text format).
 
 ## Progress
 
+### Changes for gl_wasm 2.0
+
+- [ ] Remove deprecated instructions
+- [ ] Rename HeapType variants
+- [ ] Changes to SubType
+- [ ] Use BigInt for i64
+- [ ] Separate types, building, validation, and emission
+- [ ] Make it possible to share types with gl_wat?
+- [ ] Allow emission without validation
+- [ ] Structured error type?
+
 ### Features
 
- - [x] Building modules
- - [x] Registering types
- - [x] Building functions
- - [x] Importing functions
- - [x] Exporting functions
- - [x] Type validation
- - [ ] Type recursion and subtyping
- - [x] Global initialization
- - [x] Validation for global initialization
- - [x] Advanced validation for break/return
- - [ ] [Function-typed blocks](https://webassembly.github.io/spec/core/syntax/instructions.html#control-instructions)
- - [ ] Features related to unimplemented sections
- - [x] Use bytes_tree instead of byte_array.concat & friends
- - [x] JavaScript target support (primarily number type encoding)
- - [x] Output stream abstraction
-
-### Sections
-
- - [x] Type
- - [x] Function/code
- - [ ] Table
- - [x] Memory
- - [x] Global
- - [ ] Element
- - [x] Data/data count
- - [x] Start
- - [x] Export
- - [x] Import
- - [ ] Custom
- - [x] Name
-
-### Instructions
-
- - [x] General control flow
- - [x] Function calls
- - [x] General reference instructions
- - [x] Struct
- - [ ] Array
- - [ ] i31
- - [ ] Extern
- - [ ] Table
- - [x] Memory
- - [x] i32 and i64 encoding
- - [x] f32 and f64 encoding
- - [x] Common i32, i64, f32, f64 instructions
- - [ ] Numeric conversions, truncations, etc.
- - [ ] v128
+TODO: new inventory for WASM 3.0 spec.
 
 ## Usage
 
