@@ -1614,8 +1614,26 @@ pub fn add_instruction(
       |> result.try(fn(t) {
         pop_push_known(fb, [I32, Ref(t.ref_type), I32], [])
       })
-    TableCopy(table_index, source_table_index) -> todo
-    TableInit(table_index, element_index) -> todo
+    TableCopy(table_index, source_table_index) -> {
+      use dst <- result.try(get_table(fb, table_index))
+      use src <- result.try(get_table(fb, source_table_index))
+      use _ <- result.try(match_reference_types(
+        fb.module_builder,
+        src.ref_type,
+        dst.ref_type,
+      ))
+      pop_push_known(fb, [I32, I32, I32], [])
+    }
+    TableInit(table_index, element_index) -> {
+      use dst <- result.try(get_table(fb, table_index))
+      use src <- result.try(get_element(fb, element_index))
+      use _ <- result.try(match_reference_types(
+        fb.module_builder,
+        src.ref_type,
+        dst.ref_type,
+      ))
+      pop_push_known(fb, [I32, I32], [])
+    }
     ElemDrop(element_index) ->
       get_element(fb, element_index)
       |> result.map(fn(_) { fb })
@@ -2278,7 +2296,7 @@ fn packed_type_to_string(pt: PackedType) -> String {
 
 fn composite_type_to_string(ct: CompositeType) -> String {
   case ct {
-    Func(name:, params:, result:) ->
+    Func(name: _, params:, result:) ->
       [
         ["(func"],
         list.map(params, fn(param) {
@@ -2291,9 +2309,9 @@ fn composite_type_to_string(ct: CompositeType) -> String {
       |> list.flatten
       |> string.join(" ")
       <> ")"
-    Array(name:, item_type:) ->
+    Array(name: _, item_type:) ->
       "(array " <> field_type_to_string(item_type) <> ")"
-    Struct(name:, field_types:) ->
+    Struct(name: _, field_types:) ->
       [
         "(struct",
         ..list.map(field_types, fn(field) {
@@ -3583,14 +3601,14 @@ fn encode_instruction(instr: Instruction) -> BytesTree {
     }
     TableInit(table_index, element_index) -> {
       bytes_tree.concat_bit_arrays([
-        code_instr_table_copy,
+        code_instr_table_init,
         leb128_encode_unsigned(table_index),
         leb128_encode_unsigned(element_index),
       ])
     }
     ElemDrop(element_index) -> {
       bytes_tree.concat_bit_arrays([
-        code_instr_table_fill,
+        code_instr_elem_drop,
         leb128_encode_unsigned(element_index),
       ])
     }
@@ -4215,7 +4233,7 @@ pub fn instruction_to_string(instr: Instruction) -> String {
 }
 
 fn indent(lines: List(String), by: String) -> String {
-  list.map(lines, fn(line) { "  " <> line })
+  list.map(lines, fn(line) { by <> line })
   |> string.join("\n")
 }
 
@@ -4258,7 +4276,7 @@ pub fn function_to_string(def: FunctionDefinition) -> String {
       let locals =
         list.zip(local_names, locals)
         |> list.map(fn(local) {
-          let #(name, vt) = local
+          let #(_name, vt) = local
           "(local " <> value_type_to_string(vt) <> ")"
         })
       let body = list.append(locals, code) |> indent("  ")
