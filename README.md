@@ -33,14 +33,22 @@ Create binary WebAssembly modules in Gleam.
 - [x] Rename HeapType variants
 - [ ] Changes to SubType
 - [ ] Use BigInt for i64
-- [ ] i64 address type
+- [ ] Names for more things?
 - [ ] Separate types, building, validation, and emission
 - [ ] Allow emission without validation
 - [ ] Structured error type?
 
 ### Features
 
-TODO: new inventory for WASM 3.0 spec.
+All values, types, and module sections are supported unless listed below.
+
+- [ ] i64 address type
+- [ ] SIMD
+
+Instructions
+
+- [x] Parametric instructions
+- [ ] Control instructions
 
 ## Usage
 

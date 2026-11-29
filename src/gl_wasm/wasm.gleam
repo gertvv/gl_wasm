@@ -375,29 +375,48 @@ type LabelKind {
   LabelElse
 }
 
+pub type Catch {
+  Catch(tag_index: Int, label_index: Int)
+  CatchRef(tag_index: Int, label_index: Int)
+  CatchAll(label_index: Int)
+  CatchAllRef(label_index: Int)
+}
+
 /// WebAssembly instructions (code).
 pub type Instruction {
-  // Control instructions
-  Unreachable
+  // Parametric instructions
   Nop
+  Unreachable
+  Drop
+  Select(List(ValueType))
+  //
+  // Control instructions
   Block(block_type: BlockType)
   Loop(block_type: BlockType)
   If(block_type: BlockType)
   Else
+  End
   Branch(label_index: Int)
   BranchIf(label_index: Int)
-  // TODO: BranchTable
-  Return
-  Call(function_index: Int)
-  // TODO: CallIndirect
-  ReturnCall(function_index: Int)
-  // TODO: ReturnCallIndirect
-  CallRef(type_index: Int)
-  ReturnCallRef(type_index: Int)
+  BranchTable(label_indices: List(Int), default_label_index: Int)
   BranchOnNull(label_index: Int)
   BranchOnNonNull(label_index: Int)
-  // TODO: BranchOnCast*
-  End
+  BranchOnCast(label_index: Int, from_ref_type: RefType, to_ref_type: RefType)
+  BranchOnCastFail(
+    label_index: Int,
+    from_ref_type: RefType,
+    to_ref_type: RefType,
+  )
+  Call(function_index: Int)
+  CallRef(type_index: Int)
+  CallIndirect(table_index: Int, type_index: Int)
+  Return
+  ReturnCall(function_index: Int)
+  ReturnCallRef(type_index: Int)
+  ReturnCallIndirect(table_index: Int, type_index: Int)
+  Throw(tag_index: Int)
+  ThrowRef
+  TryTable(block_type: BlockType, catch: List(Catch))
   //
   // Reference instructions
   RefNull(heap_type: HeapType)
@@ -428,10 +447,6 @@ pub type Instruction {
   ArrayInitData(type_index: Int, data_index: Int)
   // TODO: ArrayInitElem
   // TODO: remaining reference instructions
-  //
-  // Parametric instructions
-  Drop
-  Select(List(ValueType))
   //
   // Variable instructions
   LocalGet(local_index: Int)
@@ -865,6 +880,18 @@ fn get_type(fb: CodeBuilder, type_index: Int) {
   get_type_by_index(fb.module_builder, type_index)
 }
 
+fn expect_func(
+  fb: CodeBuilder,
+  type_index: Int,
+) -> Result(#(List(ValueType), List(ValueType)), String) {
+  use type_ <- result.try(get_type(fb, type_index))
+  case type_ {
+    Func(params:, result:, ..) -> Ok(#(params, result))
+    Array(..) | Struct(..) ->
+      Error("Type $" <> int.to_string(type_index) <> " is not func")
+  }
+}
+
 /// Register a function placeholder with the `ModuleBuilder` and create a
 /// CodeBuilder for it.
 ///
@@ -1213,6 +1240,10 @@ fn get_element(fb: CodeBuilder, element_index) {
   get_element_by_index(fb.module_builder, element_index)
 }
 
+fn get_tag(fb: CodeBuilder, tag_index) {
+  get_tag_by_index(fb.module_builder, tag_index)
+}
+
 /// Mark something for export.
 pub fn add_export(
   mb: ModuleBuilder,
@@ -1343,6 +1374,7 @@ pub fn add_instruction(
       use #(fb, _popped) <- result.map(pop_many(fb, branch_to.result))
       push_many(fb, branch_to.result)
     }
+    BranchTable(label_indices:, default_label_index:) -> todo
     BranchOnNull(label_index) -> {
       use branch_to <- result.try(label_by_index(fb, label_index))
       use #(fb, popped) <- result.try(pop_one(fb, Unknown))
@@ -1362,6 +1394,7 @@ pub fn add_instruction(
     BranchOnNonNull(label_index) -> {
       use branch_to <- result.try(label_by_index(fb, label_index))
       use #(fb, popped) <- result.try(pop_one(fb, Unknown))
+      // TODO: can we do this more elegantly with match_*?
       use fb <- result.try(case popped {
         Known(Ref(Nullable(ht))) -> Ok(push_one(fb, Known(Ref(NonNull(ht)))))
         Known(t) ->
@@ -1374,11 +1407,42 @@ pub fn add_instruction(
       use #(fb, _popped) <- result.map(pop_many(fb, branch_to.result))
       push_many(fb, branch_to.result)
     }
+    BranchOnCast(label_index:, from_ref_type:, to_ref_type:) -> {
+      use branch_to <- result.try(label_by_index(fb, label_index))
+      let branch_ref_type = todo
+      use _ <- result.try(match_ref_types(
+        fb.module_builder,
+        to_ref_type,
+        from_ref_type,
+      ))
+      use _ <- result.try(match_ref_types(
+        fb.module_builder,
+        to_ref_type,
+        branch_ref_type,
+      ))
+      use #(fb, _) <- result.try(pop_one(fb, Known(Ref(from_ref_type))))
+      use #(fb, _) <- result.map(pop_many(fb, branch_to.result))
+      let fb = push_many(fb, branch_to.result)
+      let ref_type = diff_ref_types(from_ref_type, to_ref_type)
+      push_one(fb, Known(Ref(ref_type)))
+    }
+    BranchOnCastFail(label_index:, from_ref_type:, to_ref_type:) -> todo
     Return -> {
       use branch_to <- result.try(bottom_label(fb))
       use #(fb, _popped) <- result.try(pop_many(fb, branch_to.result))
       unreachable(fb)
     }
+    CallIndirect(table_index:, type_index:) -> {
+      use table <- result.try(get_table(fb, table_index))
+      use #(params, results) <- result.try(expect_func(fb, type_index))
+      use _ <- result.try(match_ref_types(
+        fb.module_builder,
+        table.ref_type,
+        Nullable(HeapFunc),
+      ))
+      pop_push_known(fb, [I32, ..list.reverse(params)], results)
+    }
+    ReturnCallIndirect(..) -> todo
     Call(index) | CallRef(index) | ReturnCall(index) | ReturnCallRef(index) -> {
       let #(is_return, is_ref) = case instr {
         Call(_) -> #(False, False)
@@ -1412,6 +1476,18 @@ pub fn add_instruction(
         }
       })
     }
+    Throw(tag_index:) -> {
+      use tag <- result.try(get_tag(fb, tag_index))
+      // the constraint that results == [] was already checked when adding the tag
+      use #(params, _results) <- result.try(expect_func(fb, tag.type_index))
+      use fb <- result.try(pop_push_known(fb, list.reverse(params), []))
+      unreachable(fb)
+    }
+    ThrowRef -> {
+      use fb <- result.try(pop_push_known(fb, [Ref(Nullable(HeapExn))], []))
+      unreachable(fb)
+    }
+    TryTable(block_type:, catch:) -> todo
     End -> {
       case top_label {
         Label(kind: LabelIf, result: [], ..) -> Ok(fb)
@@ -1676,7 +1752,7 @@ pub fn add_instruction(
     TableCopy(table_index, source_table_index) -> {
       use dst <- result.try(get_table(fb, table_index))
       use src <- result.try(get_table(fb, source_table_index))
-      use _ <- result.try(match_reference_types(
+      use _ <- result.try(match_ref_types(
         fb.module_builder,
         src.ref_type,
         dst.ref_type,
@@ -1686,7 +1762,7 @@ pub fn add_instruction(
     TableInit(table_index, element_index) -> {
       use dst <- result.try(get_table(fb, table_index))
       use src <- result.try(get_element(fb, element_index))
-      use _ <- result.try(match_reference_types(
+      use _ <- result.try(match_ref_types(
         fb.module_builder,
         src.ref_type,
         dst.ref_type,
@@ -1862,6 +1938,7 @@ pub fn add_instruction(
   |> result.map(fn(fb) { CodeBuilder(..fb, code: [instr, ..fb.code]) })
 }
 
+/// Whether ft1 matches ft2. This is *not* symmetric.
 fn match_storage_types(
   mb: ModuleBuilder,
   ft1: FieldType,
@@ -1879,6 +1956,7 @@ fn match_storage_types(
   }
 }
 
+/// Whether pt1 matches pt2.
 fn match_packed_types(pt1: PackedType, pt2: PackedType) -> Result(Nil, String) {
   case pt1 == pt2 {
     True -> Ok(Nil)
@@ -1892,6 +1970,7 @@ fn match_packed_types(pt1: PackedType, pt2: PackedType) -> Result(Nil, String) {
   }
 }
 
+/// Whether vt1 matches vt2. This is *not* symmetric.
 fn match_value_types(
   mb: ModuleBuilder,
   vt1: ValueType,
@@ -1899,7 +1978,7 @@ fn match_value_types(
 ) -> Result(Nil, String) {
   case vt1, vt2 {
     I32, I32 | I64, I64 | F32, F32 | F64, F64 | V128, V128 -> Ok(Nil)
-    Ref(rt1), Ref(rt2) -> match_reference_types(mb, rt1, rt2)
+    Ref(rt1), Ref(rt2) -> match_ref_types(mb, rt1, rt2)
     _, _ ->
       Error(
         "Mismatched value types: "
@@ -1910,7 +1989,8 @@ fn match_value_types(
   }
 }
 
-fn match_reference_types(
+/// Whether rt1 matches rt2. This is *not* symmetric.
+fn match_ref_types(
   mb: ModuleBuilder,
   rt1: RefType,
   rt2: RefType,
@@ -1922,6 +2002,15 @@ fn match_reference_types(
     -> match_heap_types(mb, ht1, ht2)
     _, _ ->
       Error("Mismatched reference types: type 1 is nullable while type 2 isn't")
+  }
+}
+
+/// The difference rt1 \ rt2.
+fn diff_ref_types(rt1: RefType, rt2: RefType) -> RefType {
+  case rt1, rt2 {
+    NonNull(ht1), Nullable(_) -> NonNull(ht1)
+    Nullable(ht1), Nullable(_) -> NonNull(ht1)
+    _, NonNull(_) -> rt1
   }
 }
 
@@ -1966,6 +2055,7 @@ fn match_heap_types(
   }
 }
 
+/// Whether it1 matches it2. This is *not* symmetric.
 fn match_nominal_types(
   mb: ModuleBuilder,
   i1: Int,
@@ -1984,6 +2074,7 @@ fn match_nominal_types(
   })
 }
 
+/// Whether d1 matches d2. This is *not* symmetric.
 fn match_defined_types(
   mb: ModuleBuilder,
   d1: def.DefType,
@@ -2681,7 +2772,7 @@ pub fn create_active_element_offset_builder_for_element_builder(
   table_index: Int,
 ) -> Result(CodeBuilder, String) {
   use table <- result.try(get_table_by_index(mb, table_index))
-  use _ <- result.try(match_reference_types(mb, table.ref_type, ref_type))
+  use _ <- result.try(match_ref_types(mb, table.ref_type, ref_type))
   create_code_builder(
     mb,
     BuildActiveElementOffsetExpr(ref_type, table_index),
@@ -2724,11 +2815,7 @@ pub fn create_active_element_offset_builder_by_indices(
 ) -> Result(CodeBuilder, String) {
   use _ <- result.try(validate_function_indices(mb, func_indices))
   use table <- result.try(get_table_by_index(mb, table_index))
-  use _ <- result.try(match_reference_types(
-    mb,
-    table.ref_type,
-    NonNull(HeapFunc),
-  ))
+  use _ <- result.try(match_ref_types(mb, table.ref_type, NonNull(HeapFunc)))
   create_code_builder(
     mb,
     BuildActiveElementOffsetIdx(func_indices, table_index),
@@ -3535,13 +3622,21 @@ fn encode_instruction(instr: Instruction) -> BytesTree {
     Else -> bt(code_instr_else)
     Branch(label_index) ->
       bytes_tree.concat_bit_arrays([
-        code_instr_break,
+        code_instr_branch,
         leb128_encode_unsigned(label_index),
       ])
     BranchIf(label_index) ->
       bytes_tree.concat_bit_arrays([
-        code_instr_break_if,
+        code_instr_branch_if,
         leb128_encode_unsigned(label_index),
+      ])
+    BranchTable(label_indices:, default_label_index:) ->
+      bytes_tree.concat([
+        bt(code_instr_branch_table),
+        encode_vector(
+          list.map(label_indices, fn(i) { bt(leb128_encode_unsigned(i)) }),
+        ),
+        bt(leb128_encode_unsigned(default_label_index)),
       ])
     Return -> bt(code_instr_return)
     Call(function_index) ->
@@ -3549,13 +3644,23 @@ fn encode_instruction(instr: Instruction) -> BytesTree {
         code_instr_call,
         leb128_encode_unsigned(function_index),
       ])
-    // TODO: CallIndirect
+    CallIndirect(table_index:, type_index:) ->
+      bytes_tree.concat_bit_arrays([
+        code_instr_call_indirect,
+        leb128_encode_unsigned(type_index),
+        leb128_encode_unsigned(table_index),
+      ])
     ReturnCall(function_index) ->
       bytes_tree.concat_bit_arrays([
         code_instr_return_call,
         leb128_encode_unsigned(function_index),
       ])
-    // TODO: ReturnCallIndirect
+    ReturnCallIndirect(table_index:, type_index:) ->
+      bytes_tree.concat_bit_arrays([
+        code_instr_return_call_indirect,
+        leb128_encode_unsigned(type_index),
+        leb128_encode_unsigned(table_index),
+      ])
     CallRef(type_index) ->
       bytes_tree.concat_bit_arrays([
         code_instr_call_ref,
@@ -3568,15 +3673,42 @@ fn encode_instruction(instr: Instruction) -> BytesTree {
       ])
     BranchOnNull(label_index) ->
       bytes_tree.concat_bit_arrays([
-        code_instr_break_on_null,
+        code_instr_branch_on_null,
         leb128_encode_unsigned(label_index),
       ])
     BranchOnNonNull(label_index) ->
       bytes_tree.concat_bit_arrays([
-        code_instr_break_on_non_null,
+        code_instr_branch_on_non_null,
         leb128_encode_unsigned(label_index),
       ])
-    // TODO: BreakOn*
+    BranchOnCast(label_index:, from_ref_type:, to_ref_type:) ->
+      bytes_tree.concat([
+        bt(code_instr_branch_on_cast),
+        bt(encode_castop(from_ref_type, to_ref_type)),
+        bt(leb128_encode_unsigned(label_index)),
+        encode_heap_type(from_ref_type.heap_type),
+        encode_heap_type(to_ref_type.heap_type),
+      ])
+    BranchOnCastFail(label_index:, from_ref_type:, to_ref_type:) ->
+      bytes_tree.concat([
+        bt(code_instr_branch_on_cast_fail),
+        bt(encode_castop(from_ref_type, to_ref_type)),
+        bt(leb128_encode_unsigned(label_index)),
+        encode_heap_type(from_ref_type.heap_type),
+        encode_heap_type(to_ref_type.heap_type),
+      ])
+    Throw(tag_index:) ->
+      bytes_tree.concat_bit_arrays([
+        code_instr_throw,
+        leb128_encode_unsigned(tag_index),
+      ])
+    ThrowRef -> bt(code_instr_throw_ref)
+    TryTable(block_type:, catch:) ->
+      bytes_tree.concat([
+        bt(code_instr_try_table),
+        encode_block_type(block_type),
+        encode_vector(list.map(catch, encode_catch)),
+      ])
     End -> bt(code_instr_end)
     //
     // Reference instructions
@@ -4003,6 +4135,45 @@ fn encode_instruction(instr: Instruction) -> BytesTree {
   }
 }
 
+fn encode_castop(from_ref_type: RefType, to_ref_type: RefType) -> BitArray {
+  let a = case from_ref_type {
+    NonNull(..) -> 0
+    Nullable(..) -> 1
+  }
+  let b = case to_ref_type {
+    NonNull(..) -> 0
+    Nullable(..) -> 2
+  }
+  <<{ a + b }>>
+}
+
+fn encode_catch(catch: Catch) -> BytesTree {
+  case catch {
+    Catch(tag_index:, label_index:) ->
+      bytes_tree.concat_bit_arrays([
+        <<0x00>>,
+        leb128_encode_unsigned(tag_index),
+        leb128_encode_unsigned(label_index),
+      ])
+    CatchRef(tag_index:, label_index:) ->
+      bytes_tree.concat_bit_arrays([
+        <<0x01>>,
+        leb128_encode_unsigned(tag_index),
+        leb128_encode_unsigned(label_index),
+      ])
+    CatchAll(label_index:) ->
+      bytes_tree.concat_bit_arrays([
+        <<0x02>>,
+        leb128_encode_unsigned(label_index),
+      ])
+    CatchAllRef(label_index:) ->
+      bytes_tree.concat_bit_arrays([
+        <<0x03>>,
+        leb128_encode_unsigned(label_index),
+      ])
+  }
+}
+
 fn emit_load_store(
   instr: BitArray,
   memory_index: Int,
@@ -4229,17 +4400,49 @@ pub fn instruction_to_string(instr: Instruction) -> String {
     Else -> "else"
     Branch(label_index) -> instr1("br", label_index)
     BranchIf(label_index) -> instr1("br_if", label_index)
-    // TODO: BreakTable
+    BranchTable(label_indices:, default_label_index:) ->
+      string.join(["br_table", ..list.map(label_indices, int.to_string)], " ")
+      <> " "
+      <> int.to_string(default_label_index)
     Return -> "return"
     Call(function_index) -> instr1("call", function_index)
-    // TODO: CallIndirect
+    CallIndirect(table_index:, type_index:) ->
+      instr1("call_indirect", table_index)
+      <> "(type "
+      <> int.to_string(type_index)
+      <> ")"
     ReturnCall(function_index) -> instr1("return_call", function_index)
-    // TODO: ReturnCallIndirect
+    ReturnCallIndirect(table_index:, type_index:) ->
+      instr1("return_call_indirect", table_index)
+      <> "(type "
+      <> int.to_string(type_index)
+      <> ")"
     CallRef(type_index) -> instr1("call_ref", type_index)
     ReturnCallRef(type_index) -> instr1("return_call_ref", type_index)
     BranchOnNull(label_index) -> instr1("br_on_null", label_index)
     BranchOnNonNull(label_index) -> instr1("br_on_non_null", label_index)
-    // TODO: BreakOnCast*
+    BranchOnCast(label_index:, from_ref_type:, to_ref_type:) ->
+      instr1("br_on_cast", label_index)
+      <> " "
+      <> ref_type_to_string(from_ref_type)
+      <> " "
+      <> ref_type_to_string(to_ref_type)
+    BranchOnCastFail(label_index:, from_ref_type:, to_ref_type:) ->
+      instr1("br_on_cast_fail", label_index)
+      <> " "
+      <> ref_type_to_string(from_ref_type)
+      <> " "
+      <> ref_type_to_string(to_ref_type)
+    Throw(tag_index:) -> instr1("throw", tag_index)
+    ThrowRef -> "throw_ref"
+    TryTable(block_type:, catch:) ->
+      string.join(
+        [
+          instr_block("try_table", block_type),
+          ..list.map(catch, catch_to_string)
+        ],
+        " ",
+      )
     End -> "end"
     //
     // Reference instructions
@@ -4481,6 +4684,18 @@ pub fn instruction_to_string(instr: Instruction) -> String {
   }
 }
 
+fn catch_to_string(catch: Catch) -> String {
+  "("
+  <> case catch {
+    Catch(tag_index:, label_index:) -> instr2("catch", tag_index, label_index)
+    CatchRef(tag_index:, label_index:) ->
+      instr2("catch_ref", tag_index, label_index)
+    CatchAll(label_index:) -> instr1("catch_all", label_index)
+    CatchAllRef(label_index:) -> instr1("catch_all_ref", label_index)
+  }
+  <> ")"
+}
+
 fn indent(lines: List(String), by: String) -> String {
   list.map(lines, fn(line) { by <> line })
   |> string.join("\n")
@@ -4669,25 +4884,41 @@ const code_instr_if = <<0x04>>
 
 const code_instr_else = <<0x05>>
 
+const code_instr_throw = <<0x08>>
+
+const code_instr_throw_ref = <<0x0a>>
+
 const code_instr_end = <<0x0b>>
 
-const code_instr_break = <<0x0c>>
+const code_instr_branch = <<0x0c>>
 
-const code_instr_break_if = <<0x0d>>
+const code_instr_branch_if = <<0x0d>>
+
+const code_instr_branch_table = <<0x0e>>
 
 const code_instr_return = <<0x0f>>
 
 const code_instr_call = <<0x10>>
 
+const code_instr_call_indirect = <<0x11>>
+
 const code_instr_return_call = <<0x12>>
+
+const code_instr_return_call_indirect = <<0x13>>
 
 const code_instr_call_ref = <<0x14>>
 
 const code_instr_return_call_ref = <<0x15>>
 
-const code_instr_break_on_null = <<0xd5>>
+const code_instr_try_table = <<0x1f>>
 
-const code_instr_break_on_non_null = <<0xd6>>
+const code_instr_branch_on_null = <<0xd5>>
+
+const code_instr_branch_on_non_null = <<0xd6>>
+
+const code_instr_branch_on_cast = <<0xfb, 24>>
+
+const code_instr_branch_on_cast_fail = <<0xfb, 25>>
 
 const code_instr_drop = <<0x1a>>
 
