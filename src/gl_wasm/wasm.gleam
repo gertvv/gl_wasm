@@ -107,6 +107,7 @@ pub opaque type ModuleBuilder {
     tables: List(TableDefinition),
     /// memories stored in reverse order (max. 1 for now)
     memories: List(MemoryDefinition),
+    next_memory_index: Int,
     /// globals stored in reverse order
     globals: List(GlobalDefinition),
     next_global_index: Int,
@@ -605,6 +606,7 @@ pub fn create_module_builder(name: Option(String)) -> ModuleBuilder {
     next_function_index: 0,
     tables: [],
     memories: [],
+    next_memory_index: 0,
     globals: [],
     next_global_index: 0,
     exports: [],
@@ -2441,11 +2443,10 @@ pub fn get_memory_by_index(
   mb: ModuleBuilder,
   memory_index: Int,
 ) -> Result(MemoryDefinition, String) {
-  case mb.memories, memory_index {
-    [definition, ..], 0 -> Ok(definition)
-    _, _ ->
-      Error("Memory index " <> int.to_string(memory_index) <> " does not exist")
-  }
+  list_index(mb.memories, { mb.next_memory_index - 1 } - memory_index)
+  |> result.replace_error(
+    "Memory index " <> int.to_string(memory_index) <> " does not exist",
+  )
 }
 
 /// Get a global definition by index.
@@ -2533,10 +2534,16 @@ fn add_memory_do(
   def: MemoryDefinition,
 ) -> Result(ModuleBuilder, String) {
   case mb.memories, def.limits.min, def.limits.max {
-    [_, ..], _, _ -> Error("A memory is already defined")
     _, n, _ | _, _, Some(n) if n > 65_536 ->
       Error("Memory limits may not exceed 2^16")
-    _, _, _ -> Ok(ModuleBuilder(..mb, memories: [def]))
+    _, _, _ ->
+      Ok(
+        ModuleBuilder(
+          ..mb,
+          memories: [def, ..mb.memories],
+          next_memory_index: mb.next_memory_index + 1,
+        ),
+      )
   }
 }
 

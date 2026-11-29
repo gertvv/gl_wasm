@@ -430,22 +430,14 @@ pub fn add_and_init_memory_test() {
   |> should.be_ok
 }
 
-pub fn can_only_create_one_memory_test() {
+pub fn can_create_multiple_memories_test() {
   let mb = wasm.create_module_builder(None)
   let assert Ok(mb) = wasm.add_memory(mb, 1, Some(64))
 
-  wasm.add_memory(mb, 1, None)
-  |> should.equal(Error("A memory is already defined"))
+  let assert Ok(mb) = wasm.add_memory(mb, 1, None)
 
-  wasm.import_memory(mb, 1, None, wasm.ImportSource("host", "mem"))
-  |> should.equal(Error("A memory is already defined"))
-
-  let mb = wasm.create_module_builder(None)
-  let assert Ok(mb) =
+  let assert Ok(_mb) =
     wasm.import_memory(mb, 1, None, wasm.ImportSource("host", "mem"))
-
-  wasm.add_memory(mb, 1, None)
-  |> should.equal(Error("A memory is already defined"))
 }
 
 pub fn can_not_reference_undefined_data_test() {
@@ -1862,6 +1854,58 @@ pub fn emit_locals_and_blocks_test() {
       0x20, 0x00, 0x41, 0x01, 0x6b, 0x21, 0x00,
       // break 0, end, unreachable, end, get 1, end
       0x0c, 0x00, 0x0b, 0x00, 0x0b, 0x20, 0x01, 0x0b,
+    >>),
+  )
+}
+
+pub fn emit_memory_instructions_test() {
+  let assert Ok(zero) = wasm.int32_unsigned(0)
+  let mb = wasm.create_module_builder(None)
+  wasm.add_type(mb, wasm.Func(None, [], []))
+  |> result.map(pair.first)
+  |> result.try(wasm.add_memory(_, 1, None))
+  |> result.try(wasm.add_memory(_, 1, None))
+  |> result.try(wasm.create_function_builder(
+    _,
+    wasm.FunctionSignature(0, None, None),
+  ))
+  |> result.try(fn(res) {
+    let #(mb, fb) = res
+    list.try_fold(
+      [
+        wasm.I32Const(zero),
+        wasm.I32Const(zero),
+        wasm.I32Load(0, 0, 0),
+        wasm.I32Store(1, 0, 0),
+        wasm.MemorySize(0),
+        wasm.Drop,
+        wasm.MemorySize(1),
+        wasm.Drop,
+        wasm.End,
+      ],
+      fb,
+      wasm.add_instruction,
+    )
+    |> result.try(wasm.finalize_function(mb, _))
+  })
+  |> result.map_error(wasm.ValidationError)
+  |> result.try(wasm.emit_module(_, memory_output_stream()))
+  |> result.map(bytes_tree.to_bit_array)
+  |> result.map(section_content(_, 10))
+  |> should.equal(
+    Ok(<<
+      // one func, 19 bytes, no locals
+      0x01, 0x13, 0x00,
+      // i32.const 0, i32.const 0
+      0x41, 0x00, 0x41, 0x00,
+      // i32.load (0) align=0 offset=0
+      0x28, 0x00, 0x00,
+      // i32.store (1) align=0 offset=0
+      0x36, 0x40, 0x01, 0x00,
+      // memory.size 0, drop, memory.size 1, drop
+      0x3f, 0x00, 0x1a, 0x3f, 0x01, 0x1a,
+      // end
+      0x0b,
     >>),
   )
 }
