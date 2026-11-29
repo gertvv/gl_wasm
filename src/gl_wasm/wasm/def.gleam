@@ -26,6 +26,8 @@ pub type HeapType {
   HeapNone
   HeapFunc
   HeapNoFunc
+  HeapExn
+  HeapNoExn
   HeapExtern
   HeapNoExtern
   HeapBottom
@@ -237,7 +239,9 @@ fn valid_heap_type(ctx: Context, rec: List(SubType), ht: HeapType) -> Bool {
     | HeapFunc
     | HeapNoFunc
     | HeapExtern
-    | HeapNoExtern -> True
+    | HeapNoExtern
+    | HeapExn
+    | HeapNoExn -> True
     HeapBottom -> True
     HeapDef(def:) -> valid_def_type(ctx, rec, def)
   }

@@ -105,6 +105,7 @@ pub opaque type ModuleBuilder {
     next_function_index: Int,
     /// tables stored in reverse order
     tables: List(TableDefinition),
+    next_table_index: Int,
     /// memories stored in reverse order (max. 1 for now)
     memories: List(MemoryDefinition),
     next_memory_index: Int,
@@ -119,6 +120,9 @@ pub opaque type ModuleBuilder {
     elements: List(ElementDefinition),
     /// data segments stored in reverse order
     data: List(DataDefinition),
+    /// tags stored in reverse order
+    tags: List(TagDefinition),
+    next_tag_index: Int,
     /// defined types for validation
     def: def.Context,
   )
@@ -216,6 +220,7 @@ pub type GlobalDefinition {
 }
 
 pub type TableDefinition {
+  TableImport(limits: Limits, ref_type: RefType, from: ImportSource)
   TableDefault(limits: Limits, ref_type: RefType)
   TableInitialization(
     limits: Limits,
@@ -250,6 +255,11 @@ pub type DataDefinition {
   ActiveData(init: BitArray, memory_index: Int, offset: List(Instruction))
 }
 
+pub type TagDefinition {
+  TagImport(type_index: Int, from: ImportSource)
+  Tag(type_index: Int)
+}
+
 pub type Limits {
   Limits(min: Int, max: Option(Int))
 }
@@ -261,19 +271,23 @@ pub type ImportSource {
 
 type Import {
   ImportFunction(module: String, name: String, type_index: Int)
+  ImportTable(module: String, name: String, limits: Limits, ref_type: RefType)
+  ImportMemory(module: String, name: String, limits: Limits)
   ImportGlobal(
     module: String,
     name: String,
     mutable: Mutability,
     value_type: ValueType,
   )
-  ImportMemory(module: String, name: String, limits: Limits)
+  ImportTag(module: String, name: String, type_index: Int)
 }
 
 pub type Export {
   ExportFunction(name: String, function_index: Int)
-  ExportMemory(name: String, memory_index: Int)
   ExportGlobal(name: String, global_index: Int)
+  ExportTable(name: String, table_index: Int)
+  ExportMemory(name: String, memory_index: Int)
+  ExportTag(name: String, tag_index: Int)
 }
 
 /// Value types are the types that a variable accepts.
@@ -295,16 +309,18 @@ pub type RefType {
 /// Heap types classify the objects in the runtime store.
 /// They may be abstract or concrete.
 pub type HeapType {
-  HeapFunc
-  HeapNoFunc
-  HeapExtern
-  HeapNoExtern
   HeapAny
   HeapEq
   HeapI31
   HeapStruct
   HeapArray
   HeapNone
+  HeapFunc
+  HeapNoFunc
+  HeapExn
+  HeapNoExn
+  HeapExtern
+  HeapNoExtern
   HeapType(Int)
 }
 
@@ -593,6 +609,7 @@ pub fn create_module_builder(name: Option(String)) -> ModuleBuilder {
     functions: [],
     next_function_index: 0,
     tables: [],
+    next_table_index: 0,
     memories: [],
     next_memory_index: 0,
     globals: [],
@@ -601,6 +618,8 @@ pub fn create_module_builder(name: Option(String)) -> ModuleBuilder {
     start_function_index: None,
     elements: [],
     data: [],
+    tags: [],
+    next_tag_index: 0,
     def: def.new_context(),
   )
 }
@@ -811,6 +830,8 @@ fn roll_heap_type(mb: ModuleBuilder, ht: HeapType) -> def.HeapType {
     HeapArray -> def.HeapArray
     HeapNone -> def.HeapNone
     HeapType(idx) -> def.HeapDef(roll_type_index(mb, idx))
+    HeapExn -> def.HeapExn
+    HeapNoExn -> def.HeapNoExn
   }
 }
 
@@ -1036,6 +1057,47 @@ pub fn import_global(
   )
 }
 
+/// Import a tag.
+pub fn import_tag(
+  mb: ModuleBuilder,
+  type_index: Int,
+  from: ImportSource,
+) -> Result(ModuleBuilder, String) {
+  use <- bool.guard(
+    case list.first(mb.tags) {
+      Error(Nil) -> False
+      Ok(TagImport(..)) -> False
+      Ok(_) -> True
+    },
+    Error("Tag imports must occur before tag declarations"),
+  )
+  check_tag(mb, type_index)
+  |> result.replace(
+    ModuleBuilder(
+      ..mb,
+      tags: [TagImport(type_index:, from:), ..mb.tags],
+      next_tag_index: mb.next_tag_index + 1,
+    ),
+  )
+}
+
+/// Import a table.
+pub fn import_table(
+  mb: ModuleBuilder,
+  limits: Limits,
+  ref_type: RefType,
+  from: ImportSource,
+) -> Result(ModuleBuilder, String) {
+  let value_type = Ref(ref_type)
+  use _ <- result.map(ensure_types_are_defined([value_type], mb.next_type_index))
+  let table = TableImport(limits:, ref_type:, from:)
+  ModuleBuilder(
+    ..mb,
+    tables: [table, ..mb.tables],
+    next_table_index: mb.next_table_index + 1,
+  )
+}
+
 /// Add a table with default initialization to the `ModuleBuilder`.
 pub fn add_table_default(
   mb: ModuleBuilder,
@@ -1046,7 +1108,11 @@ pub fn add_table_default(
   let value_type = Ref(ref_type)
   use _ <- result.map(ensure_types_are_defined([value_type], mb.next_type_index))
   let table = TableDefault(limits:, ref_type:)
-  ModuleBuilder(..mb, tables: [table, ..mb.tables])
+  ModuleBuilder(
+    ..mb,
+    tables: [table, ..mb.tables],
+    next_table_index: mb.next_table_index + 1,
+  )
 }
 
 /// Add a table with initialization expression to the `ModuleBuilder`.
@@ -1068,7 +1134,13 @@ pub fn finalize_table(
     BuildTable(limits:, ref_type:), [] -> {
       let offset = list.reverse(cb.code)
       let table = TableInitialization(limits:, ref_type:, offset:)
-      Ok(ModuleBuilder(..mb, tables: [table, ..mb.tables]))
+      Ok(
+        ModuleBuilder(
+          ..mb,
+          tables: [table, ..mb.tables],
+          next_table_index: mb.next_table_index + 1,
+        ),
+      )
     }
     BuildActiveDataOffset(..), _ -> Error("Initializer incomplete")
     _, _ -> Error("CodeBuilder does not build a memory offset for active table")
@@ -1149,10 +1221,14 @@ pub fn add_export(
   case export {
     ExportFunction(function_index:, ..) ->
       get_function_by_index(mb, function_index) |> result.replace(Nil)
-    ExportMemory(memory_index:, ..) ->
-      get_memory_by_index(mb, memory_index) |> result.replace(Nil)
     ExportGlobal(global_index:, ..) ->
       get_global_by_index(mb, global_index) |> result.replace(Nil)
+    ExportTable(table_index:, ..) ->
+      get_table_by_index(mb, table_index) |> result.replace(Nil)
+    ExportMemory(memory_index:, ..) ->
+      get_memory_by_index(mb, memory_index) |> result.replace(Nil)
+    ExportTag(tag_index:, ..) ->
+      get_tag_by_index(mb, tag_index) |> result.replace(Nil)
   }
   |> result.replace(ModuleBuilder(..mb, exports: [export, ..mb.exports]))
 }
@@ -2268,6 +2344,8 @@ fn heap_type_to_string(t: HeapType) {
     HeapNone -> "none"
     HeapStruct -> "struct"
     HeapType(idx) -> int.to_string(idx)
+    HeapExn -> "exn"
+    HeapNoExn -> "noexn"
   }
 }
 
@@ -2441,7 +2519,7 @@ pub fn get_table_by_index(
   mb: ModuleBuilder,
   table_index: Int,
 ) -> Result(TableDefinition, String) {
-  list_index(mb.tables, list.length(mb.tables) - table_index - 1)
+  list_index(mb.tables, { mb.next_table_index - 1 } - table_index)
   |> result.replace_error(
     "Table index " <> int.to_string(table_index) <> " does not exist",
   )
@@ -2466,6 +2544,17 @@ pub fn get_data_by_index(
   list_index(mb.data, list.length(mb.data) - data_index - 1)
   |> result.replace_error(
     "Data index " <> int.to_string(data_index) <> " does not exist",
+  )
+}
+
+/// Get a tag definition by index.
+pub fn get_tag_by_index(
+  mb: ModuleBuilder,
+  tag_index: Int,
+) -> Result(TagDefinition, String) {
+  list_index(mb.tags, list.length(mb.tags) - tag_index - 1)
+  |> result.replace_error(
+    "Tag index " <> int.to_string(tag_index) <> " does not exist",
   )
 }
 
@@ -2769,6 +2858,35 @@ fn ensure_data_is_bytes(init: BitArray) -> Result(Nil, String) {
   }
 }
 
+/// Add a tag to the `ModuleBuilder`.
+pub fn add_tag(
+  mb: ModuleBuilder,
+  type_index: Int,
+) -> Result(ModuleBuilder, String) {
+  check_tag(mb, type_index)
+  |> result.replace(
+    ModuleBuilder(
+      ..mb,
+      tags: [Tag(type_index:), ..mb.tags],
+      next_tag_index: mb.next_tag_index + 1,
+    ),
+  )
+}
+
+pub fn check_tag(mb: ModuleBuilder, type_index: Int) -> Result(Nil, String) {
+  use t <- result.try(get_type_by_index(mb, type_index))
+  case t {
+    Func(result: [], ..) -> Ok(Nil)
+    Func(result: _, ..) ->
+      Error(
+        "Type $"
+        <> int.to_string(type_index)
+        <> " is a func with non-empty result",
+      )
+    _ -> Error("Type $" <> int.to_string(type_index) <> " is not a func")
+  }
+}
+
 // --------------------------------------------------------------------------- 
 // WebAssembly binary encoding
 // --------------------------------------------------------------------------- 
@@ -2800,6 +2918,15 @@ pub fn emit_module(
         _ -> Error(Nil)
       }
     })
+  let table_imports =
+    list.reverse(mb.tables)
+    |> list.filter_map(fn(table) {
+      case table {
+        TableImport(limits:, ref_type:, from:) ->
+          Ok(ImportTable(from.module, from.name, limits:, ref_type:))
+        _ -> Error(Nil)
+      }
+    })
   let memory_imports =
     list.reverse(mb.memories)
     |> list.filter_map(fn(memory) {
@@ -2818,8 +2945,23 @@ pub fn emit_module(
         _ -> Error(Nil)
       }
     })
+  let tag_imports =
+    list.reverse(mb.tags)
+    |> list.filter_map(fn(tag) {
+      case tag {
+        TagImport(type_index:, from:) ->
+          Ok(ImportTag(from.module, from.name, type_index))
+        _ -> Error(Nil)
+      }
+    })
   let imports =
-    list.flatten([func_imports, memory_imports, global_imports])
+    list.flatten([
+      func_imports,
+      table_imports,
+      memory_imports,
+      global_imports,
+      tag_imports,
+    ])
     |> list.map(encode_import)
   use os <- result.try(emit_vector_section_conditional(
     os,
@@ -2848,12 +2990,9 @@ pub fn emit_module(
   let tables =
     list.reverse(mb.tables)
     |> list.filter_map(fn(table) {
-      let type_encoding =
-        bytes_tree.concat([
-          encode_ref_type(table.ref_type),
-          encode_limits(table.limits),
-        ])
+      let type_encoding = encode_table_type(table.limits, table.ref_type)
       case table {
+        TableImport(..) -> Error(Nil)
         TableDefault(..) -> Ok(type_encoding)
         TableInitialization(offset:, ..) ->
           bytes_tree.concat([
@@ -2884,6 +3023,17 @@ pub fn emit_module(
     section_memory,
     memories,
   ))
+
+  // emit tags
+  let tags =
+    list.reverse(mb.tags)
+    |> list.filter_map(fn(tag) {
+      case tag {
+        Tag(type_index:) -> Ok(encode_tag(type_index))
+        _ -> Error(Nil)
+      }
+    })
+  use os <- result.try(emit_vector_section_conditional(os, section_tag, tags))
 
   // emit globals
   let globals =
@@ -3071,6 +3221,8 @@ fn encode_heap_type(h: HeapType) -> BytesTree {
     HeapNoFunc -> code_type_abs_nofunc
     HeapNone -> code_type_abs_none
     HeapStruct -> code_type_abs_struct
+    HeapExn -> code_type_abs_exn
+    HeapNoExn -> code_type_abs_noexn
     HeapType(index) -> leb128_encode_unsigned(index)
   }
   |> bt
@@ -3154,6 +3306,11 @@ fn encode_import(i: Import) -> BytesTree {
           prefix: code_transport_function,
           to: bt(leb128_encode_unsigned(type_index)),
         )
+      ImportTable(limits:, ref_type:, ..) ->
+        bytes_tree.prepend(
+          prefix: code_transport_table,
+          to: encode_table_type(limits, ref_type),
+        )
       ImportMemory(limits:, ..) ->
         bytes_tree.prepend(
           prefix: code_transport_memory,
@@ -3165,9 +3322,26 @@ fn encode_import(i: Import) -> BytesTree {
           suffix: encode_mutability(mutable),
         )
         |> bytes_tree.prepend(prefix: code_transport_global)
+      ImportTag(type_index:, ..) ->
+        bytes_tree.concat([
+          bt(code_transport_tag),
+          bt(<<0x00>>),
+          bt(leb128_encode_unsigned(type_index)),
+        ])
     },
   ]
   |> bytes_tree.concat
+}
+
+fn encode_table_type(limits: Limits, ref_type: RefType) -> BytesTree {
+  bytes_tree.concat([
+    encode_ref_type(ref_type),
+    encode_limits(limits),
+  ])
+}
+
+fn encode_tag(type_index: Int) -> BytesTree {
+  bt(<<0x00>>) |> bytes_tree.append(leb128_encode_unsigned(type_index))
 }
 
 fn encode_global(
@@ -3273,20 +3447,30 @@ fn encode_export(e: Export) -> BytesTree {
   [
     encode_name(e.name),
     case e {
-      ExportFunction(_, function_index) ->
+      ExportFunction(function_index:, ..) ->
         bytes_tree.prepend(
           prefix: code_transport_function,
           to: bt(leb128_encode_unsigned(function_index)),
+        )
+      ExportGlobal(global_index:, ..) ->
+        bytes_tree.prepend(
+          prefix: code_transport_global,
+          to: bt(leb128_encode_unsigned(global_index)),
+        )
+      ExportTable(table_index:, ..) ->
+        bytes_tree.prepend(
+          prefix: code_transport_table,
+          to: bt(leb128_encode_unsigned(table_index)),
         )
       ExportMemory(memory_index:, ..) ->
         bytes_tree.prepend(
           prefix: code_transport_memory,
           to: bt(leb128_encode_unsigned(memory_index)),
         )
-      ExportGlobal(_, global_index) ->
+      ExportTag(tag_index:, ..) ->
         bytes_tree.prepend(
-          prefix: code_transport_global,
-          to: bt(leb128_encode_unsigned(global_index)),
+          prefix: code_transport_tag,
+          to: bt(leb128_encode_unsigned(tag_index)),
         )
     },
   ]
@@ -4389,6 +4573,8 @@ const section_data = <<11>>
 
 const section_data_count = <<12>>
 
+const section_tag = <<13>>
+
 const names_subsection_module = <<0>>
 
 const names_subsection_function = <<1>>
@@ -4403,9 +4589,13 @@ const names_subsection_field = <<10>>
 
 const code_transport_function = <<0x00>>
 
+const code_transport_table = <<0x01>>
+
 const code_transport_memory = <<0x02>>
 
 const code_transport_global = <<0x03>>
+
+const code_transport_tag = <<0x04>>
 
 const code_type_i32 = <<0x7f>>
 
@@ -4421,25 +4611,29 @@ const code_type_i16 = <<0x77>>
 
 const code_type_i8 = <<0x78>>
 
-const code_type_abs_nofunc = <<0x73>>
+const code_type_abs_exn = <<0x69>>
 
-const code_type_abs_noextern = <<0x72>>
-
-const code_type_abs_none = <<0x71>>
-
-const code_type_abs_func = <<0x70>>
-
-const code_type_abs_extern = <<0x6f>>
-
-const code_type_abs_any = <<0x6e>>
-
-const code_type_abs_eq = <<0x6d>>
-
-const code_type_abs_i31 = <<0x6c>>
+const code_type_abs_array = <<0x6a>>
 
 const code_type_abs_struct = <<0x6b>>
 
-const code_type_abs_array = <<0x6a>>
+const code_type_abs_i31 = <<0x6c>>
+
+const code_type_abs_eq = <<0x6d>>
+
+const code_type_abs_any = <<0x6e>>
+
+const code_type_abs_extern = <<0x6f>>
+
+const code_type_abs_func = <<0x70>>
+
+const code_type_abs_none = <<0x71>>
+
+const code_type_abs_noextern = <<0x72>>
+
+const code_type_abs_nofunc = <<0x73>>
+
+const code_type_abs_noexn = <<0x74>>
 
 const code_ref_non_null = <<0x64>>
 

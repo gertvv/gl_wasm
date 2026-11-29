@@ -33,6 +33,7 @@ Create binary WebAssembly modules in Gleam.
 - [x] Rename HeapType variants
 - [ ] Changes to SubType
 - [ ] Use BigInt for i64
+- [ ] i64 address type
 - [ ] Separate types, building, validation, and emission
 - [ ] Allow emission without validation
 - [ ] Structured error type?

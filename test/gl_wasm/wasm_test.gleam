@@ -2074,8 +2074,8 @@ pub fn emit_data_and_memory_test() {
   )
 }
 
-pub fn active_memory_init_test() {
-  let do_it = fn() {
+pub fn emit_active_memory_init_test() {
+  {
     let assert Ok(zero) = wasm.int32_unsigned(0)
     let assert Ok(twelve) = wasm.int32_unsigned(12)
     let mb = wasm.create_module_builder(None)
@@ -2129,7 +2129,6 @@ pub fn active_memory_init_test() {
     // Export the memory
     wasm.add_export(mb, wasm.ExportMemory("memory", 0))
   }
-  do_it()
   |> result.map_error(wasm.ValidationError)
   |> result.try(wasm.emit_module(_, memory_output_stream()))
   |> result.map(bytes_tree.to_bit_array)
@@ -2143,6 +2142,46 @@ pub fn active_memory_init_test() {
       0x00, 0x20, 0x00, 0x41, 0x00, 0x23, 0x00, 0xfc, 0x0a, 0x00, 0x00, 0x23,
       0x00, 0x0b, 0x0b, 0x12, 0x01, 0x00, 0x41, 0x00, 0x0b, 0x0c, 0x48, 0x65,
       0x6c, 0x6c, 0x6f, 0x2c, 0x20, 0x57, 0x41, 0x53, 0x4d, 0x21,
+    >>),
+  )
+}
+
+pub fn emit_tags_test() {
+  let mb = wasm.create_module_builder(None)
+  use #(mb, type_idx0) <- result.try(wasm.add_type(
+    mb,
+    wasm.Func(None, [wasm.I32], []),
+  ))
+  use #(mb, type_idx1) <- result.try(wasm.add_type(
+    mb,
+    wasm.Func(None, [wasm.F32, wasm.F32], []),
+  ))
+  use mb <- result.try(wasm.import_tag(
+    mb,
+    type_idx1,
+    wasm.ImportSource("mod", "tag"),
+  ))
+  use mb <- result.map(wasm.add_tag(mb, type_idx0))
+  wasm.emit_module(mb, memory_output_stream())
+  |> result.map(bytes_tree.to_bit_array)
+  |> should.equal(
+    Ok(<<
+      // magic
+      0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00,
+      // type section, 10 bytes, len = 2
+      0x01, 0x0a, 0x02,
+      // func type, 1 param, i32, 0 results
+      0x60, 0x01, 0x7f, 0x00,
+      // func type, 2 params, f32, f32, 0 results
+      0x60, 0x02, 0x7d, 0x7d, 0x00,
+      // import section, 12 bytes, len = 1
+      0x02, 0x0c, 0x01,
+      // len = 3, "mod", len = 3, "tag",
+      0x03, 0x6d, 0x6f, 0x64, 0x03, 0x74, 0x61, 0x67,
+      // type tag, <0>, type = 1
+      0x04, 0x00, 0x01,
+      // tag section, 3 bytes, len = 1, <0>, type = 0
+      0x0d, 0x03, 0x01, 0x00, 0x00,
     >>),
   )
 }
