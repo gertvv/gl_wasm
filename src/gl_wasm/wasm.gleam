@@ -368,11 +368,7 @@ pub type Instruction {
   Loop(block_type: BlockType)
   If(block_type: BlockType)
   Else
-  @deprecated("Use Branch instead")
-  Break(label_index: Int)
   Branch(label_index: Int)
-  @deprecated("Use BranchIf instead")
-  BreakIf(label_index: Int)
   BranchIf(label_index: Int)
   // TODO: BranchTable
   Return
@@ -382,11 +378,7 @@ pub type Instruction {
   // TODO: ReturnCallIndirect
   CallRef(type_index: Int)
   ReturnCallRef(type_index: Int)
-  @deprecated("Use BranchOnNull instead")
-  BreakOnNull(label_index: Int)
   BranchOnNull(label_index: Int)
-  @deprecated("Use BranchOnNonNull instead")
-  BreakOnNonNull(label_index: Int)
   BranchOnNonNull(label_index: Int)
   // TODO: BranchOnCast*
   End
@@ -528,8 +520,6 @@ pub type Instruction {
   I32ShL
   I32ShRS
   I32ShRU
-  @deprecated("use I32ShRU instead")
-  I32ShLU
   I32RotL
   I32RotR
   I64CntLZ
@@ -548,8 +538,6 @@ pub type Instruction {
   I64ShL
   I64ShRS
   I64ShRU
-  @deprecated("use I64ShRU instead")
-  I64ShLU
   I64RotL
   I64RotR
   F32Abs
@@ -1267,19 +1255,19 @@ pub fn add_instruction(
         CodeBuilder(..fb, label_stack: [new_label, ..fb.label_stack])
       })
     }
-    Break(label_index) | Branch(label_index) -> {
+    Branch(label_index) -> {
       use branch_to <- result.try(label_by_index(fb, label_index))
       use #(fb, _popped) <- result.try(pop_many(fb, branch_to.result))
       unreachable(fb)
     }
-    BreakIf(label_index) | BranchIf(label_index) -> {
+    BranchIf(label_index) -> {
       use branch_to <- result.try(label_by_index(fb, label_index))
       // TODO: support loop params
       use #(fb, _popped) <- result.try(pop_one(fb, Known(I32)))
       use #(fb, _popped) <- result.map(pop_many(fb, branch_to.result))
       push_many(fb, branch_to.result)
     }
-    BreakOnNull(label_index) | BranchOnNull(label_index) -> {
+    BranchOnNull(label_index) -> {
       use branch_to <- result.try(label_by_index(fb, label_index))
       use #(fb, popped) <- result.try(pop_one(fb, Unknown))
       use vt <- result.try(case popped {
@@ -1295,7 +1283,7 @@ pub fn add_instruction(
       let fb = push_many(fb, branch_to.result)
       push_one(fb, vt)
     }
-    BreakOnNonNull(label_index) | BranchOnNonNull(label_index) -> {
+    BranchOnNonNull(label_index) -> {
       use branch_to <- result.try(label_by_index(fb, label_index))
       use #(fb, popped) <- result.try(pop_one(fb, Unknown))
       use fb <- result.try(case popped {
@@ -1775,7 +1763,6 @@ pub fn add_instruction(
     | I32ShL
     | I32ShRS
     | I32ShRU
-    | I32ShLU
     | I32RotL
     | I32RotR -> pop_push_known(fb, [I32, I32], [I32])
     I64CntLZ | I64CntTZ | I64PopCnt -> pop_push_known(fb, [I64], [I64])
@@ -1792,7 +1779,6 @@ pub fn add_instruction(
     | I64ShL
     | I64ShRS
     | I64ShRU
-    | I64ShLU
     | I64RotL
     | I64RotR -> pop_push_known(fb, [I64, I64], [I64])
     F32Abs | F32Neg | F32Ceil | F32Floor | F32Trunc | F32Nearest | F32Sqrt ->
@@ -3373,12 +3359,12 @@ fn encode_instruction(instr: Instruction) -> BytesTree {
         to: encode_block_type(block_type),
       )
     Else -> bt(code_instr_else)
-    Break(label_index) | Branch(label_index) ->
+    Branch(label_index) ->
       bytes_tree.concat_bit_arrays([
         code_instr_break,
         leb128_encode_unsigned(label_index),
       ])
-    BreakIf(label_index) | BranchIf(label_index) ->
+    BranchIf(label_index) ->
       bytes_tree.concat_bit_arrays([
         code_instr_break_if,
         leb128_encode_unsigned(label_index),
@@ -3406,12 +3392,12 @@ fn encode_instruction(instr: Instruction) -> BytesTree {
         code_instr_return_call_ref,
         leb128_encode_unsigned(type_index),
       ])
-    BreakOnNull(label_index) | BranchOnNull(label_index) ->
+    BranchOnNull(label_index) ->
       bytes_tree.concat_bit_arrays([
         code_instr_break_on_null,
         leb128_encode_unsigned(label_index),
       ])
-    BreakOnNonNull(label_index) | BranchOnNonNull(label_index) ->
+    BranchOnNonNull(label_index) ->
       bytes_tree.concat_bit_arrays([
         code_instr_break_on_non_null,
         leb128_encode_unsigned(label_index),
@@ -3787,7 +3773,7 @@ fn encode_instruction(instr: Instruction) -> BytesTree {
     I32Xor -> bt(code_instr_i32_xor)
     I32ShL -> bt(code_instr_i32_sh_l)
     I32ShRS -> bt(code_instr_i32_sh_r_s)
-    I32ShRU | I32ShLU -> bt(code_instr_i32_sh_r_u)
+    I32ShRU -> bt(code_instr_i32_sh_r_u)
     I32RotL -> bt(code_instr_i32_rot_l)
     I32RotR -> bt(code_instr_i32_rot_r)
     I64CntLZ -> bt(code_instr_i64_cnt_lz)
@@ -3805,7 +3791,7 @@ fn encode_instruction(instr: Instruction) -> BytesTree {
     I64Xor -> bt(code_instr_i64_xor)
     I64ShL -> bt(code_instr_i64_sh_l)
     I64ShRS -> bt(code_instr_i64_sh_r_s)
-    I64ShRU | I64ShLU -> bt(code_instr_i64_sh_r_u)
+    I64ShRU -> bt(code_instr_i64_sh_r_u)
     I64RotL -> bt(code_instr_i64_rot_l)
     I64RotR -> bt(code_instr_i64_rot_r)
     F32Abs -> bt(code_instr_f32_abs)
@@ -4067,8 +4053,8 @@ pub fn instruction_to_string(instr: Instruction) -> String {
     Loop(block_type) -> instr_block("loop", block_type)
     If(block_type) -> instr_block("if", block_type)
     Else -> "else"
-    Break(label_index) | Branch(label_index) -> instr1("br", label_index)
-    BreakIf(label_index) | BranchIf(label_index) -> instr1("br_if", label_index)
+    Branch(label_index) -> instr1("br", label_index)
+    BranchIf(label_index) -> instr1("br_if", label_index)
     // TODO: BreakTable
     Return -> "return"
     Call(function_index) -> instr1("call", function_index)
@@ -4077,10 +4063,8 @@ pub fn instruction_to_string(instr: Instruction) -> String {
     // TODO: ReturnCallIndirect
     CallRef(type_index) -> instr1("call_ref", type_index)
     ReturnCallRef(type_index) -> instr1("return_call_ref", type_index)
-    BreakOnNull(label_index) | BranchOnNull(label_index) ->
-      instr1("br_on_null", label_index)
-    BreakOnNonNull(label_index) | BranchOnNonNull(label_index) ->
-      instr1("br_on_non_null", label_index)
+    BranchOnNull(label_index) -> instr1("br_on_null", label_index)
+    BranchOnNonNull(label_index) -> instr1("br_on_non_null", label_index)
     // TODO: BreakOnCast*
     End -> "end"
     //
@@ -4267,7 +4251,7 @@ pub fn instruction_to_string(instr: Instruction) -> String {
     I32Xor -> "i32.xor"
     I32ShL -> "i32.shl"
     I32ShRS -> "i32.shr_s"
-    I32ShRU | I32ShLU -> "i32.shr_u"
+    I32ShRU -> "i32.shr_u"
     I32RotL -> "i32.rotl"
     I32RotR -> "i32.rotr"
     I64CntLZ -> "i64.clz"
@@ -4285,7 +4269,7 @@ pub fn instruction_to_string(instr: Instruction) -> String {
     I64Xor -> "i64.xor"
     I64ShL -> "i64.shl"
     I64ShRS -> "i64.shr_s"
-    I64ShRU | I64ShLU -> "i64.shr_u"
+    I64ShRU -> "i64.shr_u"
     I64RotL -> "i64.rotl"
     I64RotR -> "i64.rotr"
     F32Abs -> "f32.abs"
