@@ -18,18 +18,18 @@ pub type ValueType {
 
 // HeapType extended with Bottom and replacing ConcreteType by Def
 pub type HeapType {
-  Any
-  Eq
-  I31
-  AbstractStruct
-  AbstractArray
-  None
-  AbstractFunc
-  NoFunc
-  Extern
-  NoExtern
+  HeapAny
+  HeapEq
+  HeapI31
+  HeapStruct
+  HeapArray
+  HeapNone
+  HeapFunc
+  HeapNoFunc
+  HeapExtern
+  HeapNoExtern
   HeapBottom
-  Def(def: DefType)
+  HeapDef(def: DefType)
 }
 
 pub type RefType {
@@ -172,7 +172,7 @@ fn sub_value_type(vt: ValueType, idx: Int) -> ValueType {
 
 fn sub_heap_type(ht: HeapType, idx: Int) -> HeapType {
   case ht {
-    Def(def:) -> Def(sub_def_type(def, idx))
+    HeapDef(def:) -> HeapDef(sub_def_type(def, idx))
     _ -> ht
   }
 }
@@ -228,18 +228,18 @@ fn valid_value_type(ctx: Context, rec: List(SubType), vt: ValueType) -> Bool {
 
 fn valid_heap_type(ctx: Context, rec: List(SubType), ht: HeapType) -> Bool {
   case ht {
-    Any
-    | Eq
-    | I31
-    | AbstractStruct
-    | AbstractArray
-    | None
-    | AbstractFunc
-    | NoFunc
-    | Extern
-    | NoExtern -> True
+    HeapAny
+    | HeapEq
+    | HeapI31
+    | HeapStruct
+    | HeapArray
+    | HeapNone
+    | HeapFunc
+    | HeapNoFunc
+    | HeapExtern
+    | HeapNoExtern -> True
     HeapBottom -> True
-    Def(def:) -> valid_def_type(ctx, rec, def)
+    HeapDef(def:) -> valid_def_type(ctx, rec, def)
   }
 }
 
@@ -279,7 +279,7 @@ fn occurs_value_type(vt: ValueType, idx: Int) -> Bool {
 
 fn occurs_heap_type(ht: HeapType, idx: Int) -> Bool {
   case ht {
-    Def(def:) -> occurs_deftype(def, idx)
+    HeapDef(def:) -> occurs_deftype(def, idx)
     _ -> False
   }
 }

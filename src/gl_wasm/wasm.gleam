@@ -295,17 +295,17 @@ pub type RefType {
 /// Heap types classify the objects in the runtime store.
 /// They may be abstract or concrete.
 pub type HeapType {
-  AbstractFunc
-  AbstractNoFunc
-  AbstractExtern
-  AbstractNoExtern
-  AbstractAny
-  AbstractEq
-  AbstractI31
-  AbstractStruct
-  AbstractArray
-  AbstractNone
-  ConcreteType(Int)
+  HeapFunc
+  HeapNoFunc
+  HeapExtern
+  HeapNoExtern
+  HeapAny
+  HeapEq
+  HeapI31
+  HeapStruct
+  HeapArray
+  HeapNone
+  HeapType(Int)
 }
 
 /// Composite types are those composed from simpler types.
@@ -711,7 +711,7 @@ pub fn add_sub_type_group(
         Struct(field_types:, ..) -> list.map(field_types, unpack_packed_field)
       }
       |> list.append(
-        t.super_types |> list.map(fn(i) { Ref(NonNull(ConcreteType(i))) }),
+        t.super_types |> list.map(fn(i) { Ref(NonNull(HeapType(i))) }),
       )
     })
   // TODO: additional sub-type validation - no recursion
@@ -800,17 +800,17 @@ fn roll_value_type(mb: ModuleBuilder, vt: ValueType) -> def.ValueType {
 
 fn roll_heap_type(mb: ModuleBuilder, ht: HeapType) -> def.HeapType {
   case ht {
-    AbstractFunc -> def.AbstractFunc
-    AbstractNoFunc -> def.NoFunc
-    AbstractExtern -> def.Extern
-    AbstractNoExtern -> def.NoExtern
-    AbstractAny -> def.Any
-    AbstractEq -> def.Eq
-    AbstractI31 -> def.I31
-    AbstractStruct -> def.AbstractStruct
-    AbstractArray -> def.AbstractArray
-    AbstractNone -> def.None
-    ConcreteType(idx) -> def.Def(roll_type_index(mb, idx))
+    HeapFunc -> def.HeapFunc
+    HeapNoFunc -> def.HeapNoFunc
+    HeapExtern -> def.HeapExtern
+    HeapNoExtern -> def.HeapNoExtern
+    HeapAny -> def.HeapAny
+    HeapEq -> def.HeapEq
+    HeapI31 -> def.HeapI31
+    HeapStruct -> def.HeapStruct
+    HeapArray -> def.HeapArray
+    HeapNone -> def.HeapNone
+    HeapType(idx) -> def.HeapDef(roll_type_index(mb, idx))
   }
 }
 
@@ -827,7 +827,7 @@ fn ensure_types_are_defined(
 ) -> Result(Nil, String) {
   list.filter_map(value_types, fn(value_type) {
     case value_type {
-      Ref(NonNull(ConcreteType(index))) | Ref(Nullable(ConcreteType(index))) ->
+      Ref(NonNull(HeapType(index))) | Ref(Nullable(HeapType(index))) ->
         Ok(index)
       _ -> Error(Nil)
     }
@@ -1321,7 +1321,7 @@ pub fn add_instruction(
         let assert Func(params:, result:, ..) = t
         let to_pop = case is_ref {
           False -> list.reverse(params)
-          True -> [Ref(NonNull(ConcreteType(index))), ..list.reverse(params)]
+          True -> [Ref(NonNull(HeapType(index))), ..list.reverse(params)]
         }
         pop_push_known(fb, to_pop, result)
       })
@@ -1368,9 +1368,9 @@ pub fn add_instruction(
     RefNull(heap_type) -> pop_push_known(fb, [], [Ref(Nullable(heap_type))])
     RefFunc(function_index) ->
       get_function(fb, function_index)
-      |> result.map(fn(fd) { ConcreteType(fd.type_index) })
+      |> result.map(fn(fd) { HeapType(fd.type_index) })
       |> result.try(fn(ht) { pop_push_known(fb, [], [Ref(NonNull(ht))]) })
-    RefIsNull -> pop_push_known(fb, [Ref(Nullable(AbstractAny))], [I32])
+    RefIsNull -> pop_push_known(fb, [Ref(Nullable(HeapAny))], [I32])
     RefAsNonNull -> {
       use #(fb, popped) <- result.try(pop_one(fb, Unknown))
       case popped {
@@ -1384,11 +1384,7 @@ pub fn add_instruction(
       }
     }
     RefEq ->
-      pop_push_known(
-        fb,
-        [Ref(Nullable(AbstractAny)), Ref(Nullable(AbstractAny))],
-        [I32],
-      )
+      pop_push_known(fb, [Ref(Nullable(HeapAny)), Ref(Nullable(HeapAny))], [I32])
     RefTest(ref_type) | RefCast(ref_type) -> {
       let result = case instr {
         RefTest(_) -> Known(I32)
@@ -1413,17 +1409,14 @@ pub fn add_instruction(
     StructNew(type_index) -> {
       get_type(fb, type_index)
       |> result.try(unpack_struct_fields(_, type_index))
-      |> result.try(
-        pop_push_known(fb, _, [Ref(NonNull(ConcreteType(type_index)))]),
-      )
+      |> result.try(pop_push_known(fb, _, [Ref(NonNull(HeapType(type_index)))]))
     }
     StructNewDefault(type_index) -> {
       get_type(fb, type_index)
       |> result.try(unpack_struct_fields(_, type_index))
       |> result.try(fn(fields) {
         case list.all(fields, value_type_is_defaultable) {
-          True ->
-            pop_push_known(fb, [], [Ref(NonNull(ConcreteType(type_index)))])
+          True -> pop_push_known(fb, [], [Ref(NonNull(HeapType(type_index)))])
           False ->
             Error(
               "Struct type $"
@@ -1446,7 +1439,7 @@ pub fn add_instruction(
         True, ValueType(..) ->
           Error("struct.get_[s|u] not applicable to value types")
       })
-      pop_push_known(fb, [Ref(Nullable(ConcreteType(type_index)))], [ft])
+      pop_push_known(fb, [Ref(Nullable(HeapType(type_index)))], [ft])
     }
     StructSet(type_index, field_index) -> {
       use st <- result.try(get_type(fb, type_index))
@@ -1458,23 +1451,23 @@ pub fn add_instruction(
         PackedType(mutable: Mutable, ..) -> Ok(I32)
         ValueType(mutable: Mutable, value_type:, ..) -> Ok(value_type)
       })
-      pop_push_known(fb, [ft, Ref(Nullable(ConcreteType(type_index)))], [])
+      pop_push_known(fb, [ft, Ref(Nullable(HeapType(type_index)))], [])
     }
     ArrayNew(type_index) -> {
       use at <- result.try(get_type(fb, type_index))
       use it <- result.try(unpack_array_item_type(at, type_index))
-      pop_push_known(fb, [I32, it], [Ref(NonNull(ConcreteType(type_index)))])
+      pop_push_known(fb, [I32, it], [Ref(NonNull(HeapType(type_index)))])
     }
     ArrayNewDefault(type_index) -> {
       use at <- result.try(get_type(fb, type_index))
       use _ <- result.try(unpack_array_item_type(at, type_index))
-      pop_push_known(fb, [I32], [Ref(NonNull(ConcreteType(type_index)))])
+      pop_push_known(fb, [I32], [Ref(NonNull(HeapType(type_index)))])
     }
     ArrayNewFixed(type_index:, size:) -> {
       use at <- result.try(get_type(fb, type_index))
       use it <- result.try(unpack_array_item_type(at, type_index))
       pop_push_known(fb, list.repeat(it, size), [
-        Ref(NonNull(ConcreteType(type_index))),
+        Ref(NonNull(HeapType(type_index))),
       ])
     }
     ArrayNewData(type_index:, data_index:) -> {
@@ -1485,7 +1478,7 @@ pub fn add_instruction(
         _ -> Error("array.new_data requires fieldtype to be numeric or vector")
       })
       use _ <- result.try(get_data(fb, data_index))
-      pop_push_known(fb, [I32, I32], [Ref(NonNull(ConcreteType(type_index)))])
+      pop_push_known(fb, [I32, I32], [Ref(NonNull(HeapType(type_index)))])
     }
     ArrayGet(type_index) | ArrayGetS(type_index) | ArrayGetU(type_index) -> {
       use at <- result.try(get_type(fb, type_index))
@@ -1498,7 +1491,7 @@ pub fn add_instruction(
         True, ValueType(..) ->
           Error("array.get_[s|u] not applicable to value types")
       })
-      pop_push_known(fb, [I32, Ref(Nullable(ConcreteType(type_index)))], [it])
+      pop_push_known(fb, [I32, Ref(Nullable(HeapType(type_index)))], [it])
     }
     ArraySet(type_index) -> {
       use at <- result.try(get_type(fb, type_index))
@@ -1508,9 +1501,9 @@ pub fn add_instruction(
         Error("array.set on an immutable array"),
       )
       use it <- result.try(unpack_array_item_type(at, type_index))
-      pop_push_known(fb, [it, I32, Ref(Nullable(ConcreteType(type_index)))], [])
+      pop_push_known(fb, [it, I32, Ref(Nullable(HeapType(type_index)))], [])
     }
-    ArrayLen -> pop_push_known(fb, [Ref(Nullable(AbstractArray))], [I32])
+    ArrayLen -> pop_push_known(fb, [Ref(Nullable(HeapArray))], [I32])
     ArrayFill(type_index:) -> {
       use at <- result.try(get_type(fb, type_index))
       use pt <- result.try(get_array_item_type(at, type_index))
@@ -1521,7 +1514,7 @@ pub fn add_instruction(
       use it <- result.try(unpack_array_item_type(at, type_index))
       pop_push_known(
         fb,
-        [I32, it, I32, Ref(Nullable(ConcreteType(type_index)))],
+        [I32, it, I32, Ref(Nullable(HeapType(type_index)))],
         [],
       )
     }
@@ -1540,9 +1533,9 @@ pub fn add_instruction(
         [
           I32,
           I32,
-          Ref(Nullable(ConcreteType(source_type_index))),
+          Ref(Nullable(HeapType(source_type_index))),
           I32,
-          Ref(Nullable(ConcreteType(type_index))),
+          Ref(Nullable(HeapType(type_index))),
         ],
         [],
       )
@@ -1562,7 +1555,7 @@ pub fn add_instruction(
       use _ <- result.try(get_data(fb, data_index))
       pop_push_known(
         fb,
-        [I32, I32, I32, Ref(NonNull(ConcreteType(type_index)))],
+        [I32, I32, I32, Ref(NonNull(HeapType(type_index)))],
         [],
       )
     }
@@ -1871,26 +1864,26 @@ fn match_heap_types(
     )
   use <- bool.guard(ht1 == ht2, Ok(Nil))
   case ht1, ht2 {
-    AbstractEq, AbstractAny
-    | AbstractI31, AbstractEq
-    | AbstractStruct, AbstractEq
-    | AbstractArray, AbstractEq
-    | AbstractI31, AbstractAny
-    | AbstractStruct, AbstractAny
-    | AbstractArray, AbstractAny
+    HeapEq, HeapAny
+    | HeapI31, HeapEq
+    | HeapStruct, HeapEq
+    | HeapArray, HeapEq
+    | HeapI31, HeapAny
+    | HeapStruct, HeapAny
+    | HeapArray, HeapAny
     -> Ok(Nil)
-    AbstractNone, _ -> match_heap_types(mb, ht2, AbstractAny)
-    AbstractNoFunc, _ -> match_heap_types(mb, ht2, AbstractFunc)
-    AbstractNoExtern, _ -> match_heap_types(mb, ht2, AbstractExtern)
-    ConcreteType(i1), ConcreteType(i2) -> {
+    HeapNone, _ -> match_heap_types(mb, ht2, HeapAny)
+    HeapNoFunc, _ -> match_heap_types(mb, ht2, HeapFunc)
+    HeapNoExtern, _ -> match_heap_types(mb, ht2, HeapExtern)
+    HeapType(i1), HeapType(i2) -> {
       match_nominal_types(mb, i1, i2)
     }
-    ConcreteType(i1), _ -> {
+    HeapType(i1), _ -> {
       let assert Ok(t1) = get_type_by_index(mb, i1)
       case t1 {
-        Func(..) -> match_heap_types(mb, AbstractFunc, ht2)
-        Array(..) -> match_heap_types(mb, AbstractArray, ht2)
-        Struct(..) -> match_heap_types(mb, AbstractStruct, ht2)
+        Func(..) -> match_heap_types(mb, HeapFunc, ht2)
+        Array(..) -> match_heap_types(mb, HeapArray, ht2)
+        Struct(..) -> match_heap_types(mb, HeapStruct, ht2)
       }
     }
     _, _ -> err
@@ -2097,41 +2090,38 @@ fn heap_type_subtype_of(
 ) -> Bool {
   case sub, sup {
     _, _ if sub == sup -> True
-    _, AbstractAny -> True
-    ConcreteType(i), ConcreteType(j) -> concrete_type_subtype_of(fb, i, j)
-    ConcreteType(i), AbstractArray ->
+    _, HeapAny -> True
+    HeapType(i), HeapType(j) -> concrete_type_subtype_of(fb, i, j)
+    HeapType(i), HeapArray ->
       get_type(fb, i)
       |> result.map(is_array)
       |> result.unwrap(False)
-    ConcreteType(i), AbstractEq ->
+    HeapType(i), HeapEq ->
       get_type(fb, i)
       |> result.replace(True)
       |> result.unwrap(False)
-    AbstractArray, AbstractEq
-    | AbstractFunc, AbstractEq
-    | AbstractI31, AbstractEq
-    | AbstractStruct, AbstractEq
-    | AbstractNone, AbstractEq
+    HeapArray, HeapEq
+    | HeapFunc, HeapEq
+    | HeapI31, HeapEq
+    | HeapStruct, HeapEq
+    | HeapNone, HeapEq
     -> True
-    ConcreteType(i), AbstractFunc ->
+    HeapType(i), HeapFunc ->
       get_type(fb, i)
       |> result.map(is_func)
       |> result.unwrap(False)
-    ConcreteType(i), AbstractStruct ->
+    HeapType(i), HeapStruct ->
       get_type(fb, i)
       |> result.map(is_struct)
       |> result.unwrap(False)
-    AbstractNoExtern, AbstractExtern -> True
-    AbstractNoFunc, AbstractFunc -> True
-    AbstractNoFunc, ConcreteType(i) ->
+    HeapNoExtern, HeapExtern -> True
+    HeapNoFunc, HeapFunc -> True
+    HeapNoFunc, HeapType(i) ->
       get_type(fb, i)
       |> result.map(is_func)
       |> result.unwrap(False)
-    AbstractNone, AbstractArray
-    | AbstractNone, AbstractFunc
-    | AbstractNone, AbstractStruct
-    -> True
-    AbstractNone, ConcreteType(i) ->
+    HeapNone, HeapArray | HeapNone, HeapFunc | HeapNone, HeapStruct -> True
+    HeapNone, HeapType(i) ->
       get_type(fb, i)
       |> result.replace(True)
       |> result.unwrap(False)
@@ -2267,17 +2257,17 @@ fn value_type_to_string(t: ValueType) {
 
 fn heap_type_to_string(t: HeapType) {
   case t {
-    AbstractAny -> "any"
-    AbstractArray -> "array"
-    AbstractEq -> "eq"
-    AbstractExtern -> "extern"
-    AbstractFunc -> "func"
-    AbstractI31 -> "i31"
-    AbstractNoExtern -> "noextern"
-    AbstractNoFunc -> "nofunc"
-    AbstractNone -> "none"
-    AbstractStruct -> "struct"
-    ConcreteType(idx) -> int.to_string(idx)
+    HeapAny -> "any"
+    HeapArray -> "array"
+    HeapEq -> "eq"
+    HeapExtern -> "extern"
+    HeapFunc -> "func"
+    HeapI31 -> "i31"
+    HeapNoExtern -> "noextern"
+    HeapNoFunc -> "nofunc"
+    HeapNone -> "none"
+    HeapStruct -> "struct"
+    HeapType(idx) -> int.to_string(idx)
   }
 }
 
@@ -2550,7 +2540,7 @@ pub fn add_passive_element(
   use _ <- result.map(validate_function_indices(mb, func_indices))
   let element =
     PassiveElement(
-      ref_type: NonNull(AbstractFunc),
+      ref_type: NonNull(HeapFunc),
       init: ElementByFunctionIndex(func_indices),
     )
   ModuleBuilder(..mb, elements: [element, ..mb.elements])
@@ -2588,7 +2578,7 @@ pub fn add_declarative_element(
   use _ <- result.map(validate_function_indices(mb, func_indices))
   let element =
     DeclarativeElement(
-      ref_type: NonNull(AbstractFunc),
+      ref_type: NonNull(HeapFunc),
       init: ElementByFunctionIndex(func_indices),
     )
   ModuleBuilder(..mb, elements: [element, ..mb.elements])
@@ -2648,7 +2638,7 @@ pub fn create_active_element_offset_builder_by_indices(
   use _ <- result.try(match_reference_types(
     mb,
     table.ref_type,
-    NonNull(AbstractFunc),
+    NonNull(HeapFunc),
   ))
   create_code_builder(
     mb,
@@ -2668,7 +2658,7 @@ pub fn finalize_active_element_offset_by_indices(
       let offset = list.reverse(cb.code)
       let element =
         ActiveElement(
-          ref_type: NonNull(AbstractFunc),
+          ref_type: NonNull(HeapFunc),
           init: ElementByFunctionIndex(func_indices),
           table_index:,
           offset:,
@@ -3071,17 +3061,17 @@ fn encode_ref_type(t: RefType) -> BytesTree {
 
 fn encode_heap_type(h: HeapType) -> BytesTree {
   case h {
-    AbstractAny -> code_type_abs_any
-    AbstractArray -> code_type_abs_array
-    AbstractEq -> code_type_abs_eq
-    AbstractExtern -> code_type_abs_extern
-    AbstractFunc -> code_type_abs_func
-    AbstractI31 -> code_type_abs_i31
-    AbstractNoExtern -> code_type_abs_noextern
-    AbstractNoFunc -> code_type_abs_nofunc
-    AbstractNone -> code_type_abs_none
-    AbstractStruct -> code_type_abs_struct
-    ConcreteType(index) -> leb128_encode_unsigned(index)
+    HeapAny -> code_type_abs_any
+    HeapArray -> code_type_abs_array
+    HeapEq -> code_type_abs_eq
+    HeapExtern -> code_type_abs_extern
+    HeapFunc -> code_type_abs_func
+    HeapI31 -> code_type_abs_i31
+    HeapNoExtern -> code_type_abs_noextern
+    HeapNoFunc -> code_type_abs_nofunc
+    HeapNone -> code_type_abs_none
+    HeapStruct -> code_type_abs_struct
+    HeapType(index) -> leb128_encode_unsigned(index)
   }
   |> bt
 }

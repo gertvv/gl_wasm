@@ -468,9 +468,9 @@ pub fn return_null_struct_ref_test() {
       mb,
       wasm.Struct(None, [wasm.ValueType(None, wasm.Immutable, wasm.I64)]),
     )
-  let struct_ref = wasm.Ref(wasm.Nullable(wasm.ConcreteType(0)))
+  let struct_ref = wasm.Ref(wasm.Nullable(wasm.HeapType(0)))
   prepared_func(mb, [], [struct_ref], [
-    wasm.RefNull(wasm.ConcreteType(0)),
+    wasm.RefNull(wasm.HeapType(0)),
     wasm.End,
   ])
   |> result.try(simple_finalize)
@@ -484,8 +484,8 @@ pub fn return_incorrect_nullability_test() {
       mb,
       wasm.Struct(None, [wasm.ValueType(None, wasm.Immutable, wasm.I64)]),
     )
-  let ref_nullable = wasm.Ref(wasm.Nullable(wasm.ConcreteType(0)))
-  let ref_non_null = wasm.Ref(wasm.NonNull(wasm.ConcreteType(0)))
+  let ref_nullable = wasm.Ref(wasm.Nullable(wasm.HeapType(0)))
+  let ref_non_null = wasm.Ref(wasm.NonNull(wasm.HeapType(0)))
   prepared_func(mb, [ref_nullable], [ref_non_null], [wasm.LocalGet(0), wasm.End])
   |> should.equal(Error("Expected (ref 0) at height 0 but got (ref null 0)"))
 }
@@ -497,8 +497,8 @@ pub fn ref_as_non_null_test() {
       mb,
       wasm.Struct(None, [wasm.ValueType(None, wasm.Immutable, wasm.I64)]),
     )
-  let ref_nullable = wasm.Ref(wasm.Nullable(wasm.ConcreteType(0)))
-  let ref_non_null = wasm.Ref(wasm.NonNull(wasm.ConcreteType(0)))
+  let ref_nullable = wasm.Ref(wasm.Nullable(wasm.HeapType(0)))
+  let ref_non_null = wasm.Ref(wasm.NonNull(wasm.HeapType(0)))
   prepared_func(mb, [ref_nullable], [ref_non_null], [
     wasm.LocalGet(0),
     wasm.RefAsNonNull,
@@ -517,7 +517,7 @@ pub fn struct_new_test() {
         wasm.ValueType(None, wasm.Immutable, wasm.I64),
       ]),
     )
-  let ref_non_null = wasm.Ref(wasm.NonNull(wasm.ConcreteType(0)))
+  let ref_non_null = wasm.Ref(wasm.NonNull(wasm.HeapType(0)))
   prepared_func(mb, [], [ref_non_null], [
     i32_const(1),
     i64_const(2),
@@ -537,7 +537,7 @@ pub fn struct_subtype_test() {
         wasm.Struct(None, [wasm.ValueType(None, wasm.Immutable, wasm.I32)]),
       ),
     ])
-  let ref_non_null_0 = wasm.Ref(wasm.NonNull(wasm.ConcreteType(0)))
+  let ref_non_null_0 = wasm.Ref(wasm.NonNull(wasm.HeapType(0)))
   prepared_func(mb, [], [ref_non_null_0], [
     i32_const(1),
     wasm.StructNew(1),
@@ -556,11 +556,11 @@ pub fn struct_new_default_test() {
         wasm.ValueType(
           None,
           wasm.Immutable,
-          wasm.Ref(wasm.Nullable(wasm.AbstractAny)),
+          wasm.Ref(wasm.Nullable(wasm.HeapAny)),
         ),
       ]),
     )
-  let ref_non_null = wasm.Ref(wasm.NonNull(wasm.ConcreteType(0)))
+  let ref_non_null = wasm.Ref(wasm.NonNull(wasm.HeapType(0)))
   prepared_func(mb, [], [ref_non_null], [wasm.StructNewDefault(0), wasm.End])
   |> should.be_ok
 }
@@ -575,11 +575,11 @@ pub fn struct_new_non_defaultable_test() {
         wasm.ValueType(
           None,
           wasm.Immutable,
-          wasm.Ref(wasm.NonNull(wasm.AbstractAny)),
+          wasm.Ref(wasm.NonNull(wasm.HeapAny)),
         ),
       ]),
     )
-  let ref_non_null = wasm.Ref(wasm.NonNull(wasm.ConcreteType(0)))
+  let ref_non_null = wasm.Ref(wasm.NonNull(wasm.HeapType(0)))
   prepared_func(mb, [], [ref_non_null], [wasm.StructNewDefault(0)])
   |> should.equal(Error("Struct type $0 has non-defaultable fields"))
 }
@@ -598,11 +598,11 @@ pub fn struct_new_with_subtype_test() {
         wasm.ValueType(
           None,
           wasm.Immutable,
-          wasm.Ref(wasm.NonNull(wasm.AbstractAny)),
+          wasm.Ref(wasm.NonNull(wasm.HeapAny)),
         ),
       ]),
     )
-  let ref_non_null = wasm.Ref(wasm.NonNull(wasm.ConcreteType(1)))
+  let ref_non_null = wasm.Ref(wasm.NonNull(wasm.HeapType(1)))
   prepared_func(mb, [], [ref_non_null], [
     wasm.StructNewDefault(0),
     wasm.StructNew(1),
@@ -618,7 +618,7 @@ pub fn struct_get_test() {
       mb,
       wasm.Struct(None, [wasm.ValueType(None, wasm.Immutable, wasm.I64)]),
     )
-  let ref_nullable = wasm.Ref(wasm.Nullable(wasm.ConcreteType(0)))
+  let ref_nullable = wasm.Ref(wasm.Nullable(wasm.HeapType(0)))
   prepared_func(mb, [ref_nullable], [wasm.I64], [
     wasm.LocalGet(0),
     wasm.StructGet(0, 0),
@@ -649,7 +649,7 @@ pub fn struct_set_test() {
       mb,
       wasm.Struct(None, [wasm.ValueType(None, wasm.Mutable, wasm.I64)]),
     )
-  let ref_non_null = wasm.Ref(wasm.NonNull(wasm.ConcreteType(0)))
+  let ref_non_null = wasm.Ref(wasm.NonNull(wasm.HeapType(0)))
   prepared_func(mb, [ref_non_null], [], [
     wasm.LocalGet(0),
     i64_const(42),
@@ -667,7 +667,7 @@ pub fn struct_set_immutable_test() {
       mb,
       wasm.Struct(None, [wasm.ValueType(None, wasm.Immutable, wasm.I64)]),
     )
-  let ref_non_null = wasm.Ref(wasm.NonNull(wasm.ConcreteType(0)))
+  let ref_non_null = wasm.Ref(wasm.NonNull(wasm.HeapType(0)))
   prepared_func(mb, [ref_non_null], [], [
     wasm.LocalGet(0),
     i64_const(42),
@@ -683,7 +683,7 @@ pub fn array_new_test() {
       mb,
       wasm.Array(None, wasm.ValueType(None, wasm.Mutable, wasm.I64)),
     )
-  let ref_non_null = wasm.Ref(wasm.NonNull(wasm.ConcreteType(0)))
+  let ref_non_null = wasm.Ref(wasm.NonNull(wasm.HeapType(0)))
   prepared_func(mb, [wasm.I64, wasm.I32], [ref_non_null], [
     wasm.LocalGet(0),
     wasm.LocalGet(1),
@@ -701,7 +701,7 @@ pub fn array_new_incorrect_type_test() {
       mb,
       wasm.Array(None, wasm.ValueType(None, wasm.Mutable, wasm.F64)),
     )
-  let ref_non_null = wasm.Ref(wasm.NonNull(wasm.ConcreteType(0)))
+  let ref_non_null = wasm.Ref(wasm.NonNull(wasm.HeapType(0)))
   prepared_func(mb, [wasm.I64, wasm.I32], [ref_non_null], [
     wasm.LocalGet(0),
     wasm.LocalGet(1),
@@ -719,7 +719,7 @@ pub fn array_new_incorrect_size_type_test() {
       mb,
       wasm.Array(None, wasm.ValueType(None, wasm.Mutable, wasm.I64)),
     )
-  let ref_non_null = wasm.Ref(wasm.NonNull(wasm.ConcreteType(0)))
+  let ref_non_null = wasm.Ref(wasm.NonNull(wasm.HeapType(0)))
   prepared_func(mb, [wasm.I64, wasm.F32], [ref_non_null], [
     wasm.LocalGet(0),
     wasm.LocalGet(1),
@@ -743,8 +743,8 @@ pub fn array_copy_to_immutable_test() {
       mb,
       wasm.Array(None, wasm.PackedType(None, wasm.Immutable, wasm.I8)),
     )
-  let ram = wasm.Ref(wasm.NonNull(wasm.ConcreteType(am)))
-  let rai = wasm.Ref(wasm.NonNull(wasm.ConcreteType(ai)))
+  let ram = wasm.Ref(wasm.NonNull(wasm.HeapType(am)))
+  let rai = wasm.Ref(wasm.NonNull(wasm.HeapType(ai)))
   let assert Ok(zero) = wasm.int32_unsigned(0)
   prepared_func(mb, [rai, ram], [], [
     wasm.LocalGet(0),
@@ -771,8 +771,8 @@ pub fn array_copy_incompatible_packed_types_test() {
       mb,
       wasm.Array(None, wasm.PackedType(None, wasm.Immutable, wasm.I16)),
     )
-  let ram = wasm.Ref(wasm.NonNull(wasm.ConcreteType(am)))
-  let rai = wasm.Ref(wasm.NonNull(wasm.ConcreteType(ai)))
+  let ram = wasm.Ref(wasm.NonNull(wasm.HeapType(am)))
+  let rai = wasm.Ref(wasm.NonNull(wasm.HeapType(ai)))
   let assert Ok(zero) = wasm.int32_unsigned(0)
   prepared_func(mb, [ram, rai], [], [
     wasm.LocalGet(0),
@@ -794,10 +794,10 @@ pub fn array_copy_incompatible_types_test() {
       mb,
       wasm.Array(None, wasm.PackedType(None, wasm.Mutable, wasm.I8)),
     )
-  let rap = wasm.Ref(wasm.NonNull(wasm.ConcreteType(ap)))
+  let rap = wasm.Ref(wasm.NonNull(wasm.HeapType(ap)))
   let assert Ok(#(mb, av)) =
     wasm.add_type(mb, wasm.Array(None, wasm.ValueType(None, wasm.Mutable, rap)))
-  let rav = wasm.Ref(wasm.NonNull(wasm.ConcreteType(av)))
+  let rav = wasm.Ref(wasm.NonNull(wasm.HeapType(av)))
   let assert Ok(zero) = wasm.int32_unsigned(0)
   prepared_func(mb, [rap, rav], [], [
     wasm.LocalGet(0),
@@ -819,16 +819,16 @@ pub fn array_copy_incompatible_ref_types_test() {
       mb,
       wasm.Array(None, wasm.PackedType(None, wasm.Mutable, wasm.I8)),
     )
-  let rap = wasm.Ref(wasm.NonNull(wasm.ConcreteType(ap)))
+  let rap = wasm.Ref(wasm.NonNull(wasm.HeapType(ap)))
   let assert Ok(#(mb, av1)) =
     wasm.add_type(mb, wasm.Array(None, wasm.ValueType(None, wasm.Mutable, rap)))
-  let rav1 = wasm.Ref(wasm.NonNull(wasm.ConcreteType(av1)))
+  let rav1 = wasm.Ref(wasm.NonNull(wasm.HeapType(av1)))
   let assert Ok(#(mb, av2)) =
     wasm.add_type(
       mb,
       wasm.Array(None, wasm.ValueType(None, wasm.Mutable, rav1)),
     )
-  let rav2 = wasm.Ref(wasm.NonNull(wasm.ConcreteType(av2)))
+  let rav2 = wasm.Ref(wasm.NonNull(wasm.HeapType(av2)))
   let assert Ok(zero) = wasm.int32_unsigned(0)
   prepared_func(mb, [rav1, rav2], [], [
     wasm.LocalGet(0),
@@ -868,18 +868,13 @@ pub fn func_call_ref_test() {
   let assert Ok(#(mb, _fb)) =
     wasm.create_function_builder(mb, wasm.FunctionSignature(0, None, None))
   let assert Ok(#(mb, fb)) =
-    prepared_func(
-      mb,
-      [wasm.Ref(wasm.NonNull(wasm.ConcreteType(0)))],
-      [wasm.F64],
-      [
-        i64_const(42),
-        wasm.F64Const(ieee_float.finite(3.14)),
-        wasm.LocalGet(0),
-        wasm.CallRef(0),
-        wasm.End,
-      ],
-    )
+    prepared_func(mb, [wasm.Ref(wasm.NonNull(wasm.HeapType(0)))], [wasm.F64], [
+      i64_const(42),
+      wasm.F64Const(ieee_float.finite(3.14)),
+      wasm.LocalGet(0),
+      wasm.CallRef(0),
+      wasm.End,
+    ])
   wasm.finalize_function(mb, fb)
   |> should.be_ok
 }
@@ -917,7 +912,7 @@ pub fn add_type_refer_undefined_type_test() {
       wasm.ValueType(
         None,
         wasm.Immutable,
-        wasm.Ref(wasm.NonNull(wasm.ConcreteType(1))),
+        wasm.Ref(wasm.NonNull(wasm.HeapType(1))),
       ),
     ]),
   )
@@ -931,7 +926,7 @@ pub fn add_type_group_refer_sibling_test() {
       wasm.ValueType(
         None,
         wasm.Immutable,
-        wasm.Ref(wasm.NonNull(wasm.ConcreteType(1))),
+        wasm.Ref(wasm.NonNull(wasm.HeapType(1))),
       ),
     ]),
     wasm.Func(None, [wasm.I64], [wasm.I64]),
@@ -943,7 +938,7 @@ pub fn add_type_group_refer_sibling_test() {
 pub fn table_set_missing_args_test() {
   let mb = wasm.create_module_builder(None)
   let assert Ok(mb) =
-    wasm.add_table_default(mb, wasm.Limits(10, None), wasm.AbstractExtern)
+    wasm.add_table_default(mb, wasm.Limits(10, None), wasm.HeapExtern)
   prepared_func(mb, [], [], [
     wasm.TableSet(0),
     wasm.End,
@@ -955,9 +950,9 @@ pub fn table_set_missing_args_test() {
 pub fn table_set_extern_vs_func_test() {
   let mb = wasm.create_module_builder(None)
   let assert Ok(mb) =
-    wasm.add_table_default(mb, wasm.Limits(10, None), wasm.AbstractFunc)
+    wasm.add_table_default(mb, wasm.Limits(10, None), wasm.HeapFunc)
   let assert Ok(one) = wasm.int32_unsigned(1)
-  prepared_func(mb, [wasm.Ref(wasm.NonNull(wasm.AbstractExtern))], [], [
+  prepared_func(mb, [wasm.Ref(wasm.NonNull(wasm.HeapExtern))], [], [
     wasm.I32Const(one),
     wasm.LocalGet(0),
     wasm.TableSet(0),
@@ -972,11 +967,11 @@ pub fn table_set_extern_vs_func_test() {
 pub fn table_get_extern_vs_func_test() {
   let mb = wasm.create_module_builder(None)
   let assert Ok(mb) =
-    wasm.add_table_default(mb, wasm.Limits(1, None), wasm.AbstractFunc)
+    wasm.add_table_default(mb, wasm.Limits(1, None), wasm.HeapFunc)
   let assert Ok(mb) =
-    wasm.add_table_default(mb, wasm.Limits(1, None), wasm.AbstractExtern)
+    wasm.add_table_default(mb, wasm.Limits(1, None), wasm.HeapExtern)
   let assert Ok(zero) = wasm.int32_unsigned(0)
-  prepared_func(mb, [], [wasm.Ref(wasm.NonNull(wasm.AbstractFunc))], [
+  prepared_func(mb, [], [wasm.Ref(wasm.NonNull(wasm.HeapFunc))], [
     wasm.I32Const(zero),
     wasm.TableGet(1),
     wasm.End,
@@ -993,8 +988,8 @@ pub fn type_equiv_simple_test() {
     wasm.add_type(mb, wasm.Func(None, [wasm.F32, wasm.F32], [wasm.F32]))
   let assert Ok(#(mb, t2_idx)) =
     wasm.add_type(mb, wasm.Func(None, [wasm.F32, wasm.F32], [wasm.F32]))
-  let t1_ref = wasm.Ref(wasm.NonNull(wasm.ConcreteType(t1_idx)))
-  let t2_ref = wasm.Ref(wasm.NonNull(wasm.ConcreteType(t2_idx)))
+  let t1_ref = wasm.Ref(wasm.NonNull(wasm.HeapType(t1_idx)))
+  let t2_ref = wasm.Ref(wasm.NonNull(wasm.HeapType(t2_idx)))
   let assert Ok(#(mb, t3_idx)) =
     wasm.add_type(mb, wasm.Func(None, [t1_ref], []))
   let assert Ok(#(mb, t4_idx)) =
@@ -1033,13 +1028,13 @@ pub fn type_equiv_indirect_test() {
   let mb = wasm.create_module_builder(None)
   let assert Ok(#(mb, s0_idx)) =
     wasm.add_type(mb, wasm.Func(None, [wasm.I32], [wasm.F32]))
-  let s0_ref = wasm.Ref(wasm.NonNull(wasm.ConcreteType(s0_idx)))
+  let s0_ref = wasm.Ref(wasm.NonNull(wasm.HeapType(s0_idx)))
   let assert Ok(#(mb, s1_idx)) =
     wasm.add_type(mb, wasm.Func(None, [wasm.I32, s0_ref], [s0_ref]))
-  let s1_ref = wasm.Ref(wasm.NonNull(wasm.ConcreteType(s1_idx)))
+  let s1_ref = wasm.Ref(wasm.NonNull(wasm.HeapType(s1_idx)))
   let assert Ok(#(mb, s2_idx)) =
     wasm.add_type(mb, wasm.Func(None, [wasm.I32, s0_ref], [s0_ref]))
-  let s2_ref = wasm.Ref(wasm.NonNull(wasm.ConcreteType(s2_idx)))
+  let s2_ref = wasm.Ref(wasm.NonNull(wasm.HeapType(s2_idx)))
   let assert Ok(#(mb, t1_idx)) =
     wasm.add_type(mb, wasm.Func(None, [s1_ref], [s2_ref]))
   let assert Ok(#(mb, t2_idx)) =
@@ -1076,10 +1071,10 @@ pub fn type_equiv_indirect_test() {
 // WASM testsuite/type-equivalence.wast #3 (& #4)
 pub fn type_equiv_recursive_test() {
   let mb = wasm.create_module_builder(None)
-  let t1_ref = wasm.Ref(wasm.NonNull(wasm.ConcreteType(0)))
+  let t1_ref = wasm.Ref(wasm.NonNull(wasm.HeapType(0)))
   let assert Ok(#(mb, 0)) =
     wasm.add_type(mb, wasm.Func(None, [wasm.I32, t1_ref], []))
-  let t2_ref = wasm.Ref(wasm.NonNull(wasm.ConcreteType(1)))
+  let t2_ref = wasm.Ref(wasm.NonNull(wasm.HeapType(1)))
   let assert Ok(#(mb, 1)) =
     wasm.add_type(mb, wasm.Func(None, [wasm.I32, t2_ref], []))
   let assert Ok(#(mb, t3_idx)) =
@@ -1118,15 +1113,15 @@ pub fn type_equiv_recursive_test() {
 // WASM testsuite/type-equivalence.wast #5
 pub fn type_equiv_isomorphic_recursive_test() {
   let mb = wasm.create_module_builder(None)
-  let t0_ref = wasm.Ref(wasm.NonNull(wasm.ConcreteType(0)))
-  let t1_ref = wasm.Ref(wasm.NonNull(wasm.ConcreteType(1)))
+  let t0_ref = wasm.Ref(wasm.NonNull(wasm.HeapType(0)))
+  let t1_ref = wasm.Ref(wasm.NonNull(wasm.HeapType(1)))
   let assert Ok(#(mb, [0, 1])) =
     wasm.add_type_group(mb, [
       wasm.Func(None, [wasm.I32, t1_ref], []),
       wasm.Func(None, [wasm.I32, t0_ref], []),
     ])
-  let t2_ref = wasm.Ref(wasm.NonNull(wasm.ConcreteType(2)))
-  let t3_ref = wasm.Ref(wasm.NonNull(wasm.ConcreteType(3)))
+  let t2_ref = wasm.Ref(wasm.NonNull(wasm.HeapType(2)))
+  let t3_ref = wasm.Ref(wasm.NonNull(wasm.HeapType(3)))
   let assert Ok(#(mb, [2, 3])) =
     wasm.add_type_group(mb, [
       wasm.Func(None, [wasm.I32, t3_ref], []),
@@ -1196,9 +1191,9 @@ pub fn type_equiv_isomorphic_recursive_test() {
 // WASM testsuite/type-canon.wast #1
 pub fn type_canon_a_test() {
   let mb = wasm.create_module_builder(None)
-  let t1_ref = wasm.Ref(wasm.NonNull(wasm.ConcreteType(0)))
-  let t2_ref = wasm.Ref(wasm.NonNull(wasm.ConcreteType(1)))
-  let t3_ref = wasm.Ref(wasm.NonNull(wasm.ConcreteType(2)))
+  let t1_ref = wasm.Ref(wasm.NonNull(wasm.HeapType(0)))
+  let t2_ref = wasm.Ref(wasm.NonNull(wasm.HeapType(1)))
+  let t3_ref = wasm.Ref(wasm.NonNull(wasm.HeapType(2)))
   let assert Ok(#(_mb, [0, 1, 2])) =
     wasm.add_type_group(mb, [
       wasm.Func(None, [wasm.I32, t3_ref], []),
@@ -1210,11 +1205,11 @@ pub fn type_canon_a_test() {
 // WASM testsuite/type-canon.wast #2
 pub fn type_canon_b_test() {
   let mb = wasm.create_module_builder(None)
-  let t0_ref = wasm.Ref(wasm.NonNull(wasm.ConcreteType(0)))
-  let t1_ref = wasm.Ref(wasm.NonNull(wasm.ConcreteType(1)))
-  let t2_ref = wasm.Ref(wasm.NonNull(wasm.ConcreteType(2)))
-  let t3_ref = wasm.Ref(wasm.NonNull(wasm.ConcreteType(3)))
-  let t4_ref = wasm.Ref(wasm.NonNull(wasm.ConcreteType(4)))
+  let t0_ref = wasm.Ref(wasm.NonNull(wasm.HeapType(0)))
+  let t1_ref = wasm.Ref(wasm.NonNull(wasm.HeapType(1)))
+  let t2_ref = wasm.Ref(wasm.NonNull(wasm.HeapType(2)))
+  let t3_ref = wasm.Ref(wasm.NonNull(wasm.HeapType(3)))
+  let t4_ref = wasm.Ref(wasm.NonNull(wasm.HeapType(4)))
   let assert Ok(#(_mb, [0, 1, 2, 3, 4])) =
     wasm.add_type_group(mb, [
       wasm.Func(None, [wasm.I32, t2_ref, t3_ref], []),
@@ -1228,9 +1223,9 @@ pub fn type_canon_b_test() {
 // WASM testsuite/type-rec.wast #1
 pub fn type_rec_a_test() {
   let mb = wasm.create_module_builder(None)
-  let t0_ref = wasm.Ref(wasm.NonNull(wasm.ConcreteType(0)))
-  let t1_ref = wasm.Ref(wasm.NonNull(wasm.ConcreteType(1)))
-  let t2_ref = wasm.Ref(wasm.NonNull(wasm.ConcreteType(2)))
+  let t0_ref = wasm.Ref(wasm.NonNull(wasm.HeapType(0)))
+  let t1_ref = wasm.Ref(wasm.NonNull(wasm.HeapType(1)))
+  let t2_ref = wasm.Ref(wasm.NonNull(wasm.HeapType(2)))
   let assert Ok(#(mb, 0)) =
     wasm.add_type(mb, wasm.Func(None, [t0_ref], [t0_ref]))
   let assert Ok(#(_mb, [1, 2])) =
@@ -1245,7 +1240,7 @@ pub fn type_rec_implicit_function_types_a_test() {
   let mb = wasm.create_module_builder(None)
   let assert Ok(#(mb, [ft_idx, 1])) =
     wasm.add_type_group(mb, [wasm.Func(None, [], []), wasm.Struct(None, [])])
-  let ft_ref = wasm.Ref(wasm.NonNull(wasm.ConcreteType(ft_idx)))
+  let ft_ref = wasm.Ref(wasm.NonNull(wasm.HeapType(ft_idx)))
   let assert Ok(#(mb, _fb)) =
     wasm.create_function_builder(mb, wasm.FunctionSignature(ft_idx, None, None))
   let f_idx = 0
@@ -1261,7 +1256,7 @@ pub fn type_rec_implicit_function_types_b_test() {
   let mb = wasm.create_module_builder(None)
   let assert Ok(#(mb, [ft_idx])) =
     wasm.add_type_group(mb, [wasm.Func(None, [], [])])
-  let ft_ref = wasm.Ref(wasm.NonNull(wasm.ConcreteType(ft_idx)))
+  let ft_ref = wasm.Ref(wasm.NonNull(wasm.HeapType(ft_idx)))
   let assert Ok(#(mb, ft2_idx)) = wasm.add_type(mb, wasm.Func(None, [], []))
   // f implicitly has type ft
   let assert Ok(#(mb, _fb)) =
@@ -1282,7 +1277,7 @@ pub fn type_rec_implicit_function_types_c_test() {
   let mb = wasm.create_module_builder(None)
   let assert Ok(#(mb, [ft_idx, 1])) =
     wasm.add_type_group(mb, [wasm.Func(None, [], []), wasm.Struct(None, [])])
-  let ft_ref = wasm.Ref(wasm.NonNull(wasm.ConcreteType(ft_idx)))
+  let ft_ref = wasm.Ref(wasm.NonNull(wasm.HeapType(ft_idx)))
   let assert Ok(#(mb, ft2_idx)) = wasm.add_type(mb, wasm.Func(None, [], []))
   // f does not implicitly have type ft
   let assert Ok(#(mb, _fb)) =
@@ -1302,7 +1297,7 @@ pub fn type_rec_implicit_function_types_d_test() {
   let mb = wasm.create_module_builder(None)
   let assert Ok(#(mb, [ft_idx, 1])) =
     wasm.add_type_group(mb, [wasm.Func(None, [], []), wasm.Func(None, [], [])])
-  let ft_ref = wasm.Ref(wasm.NonNull(wasm.ConcreteType(ft_idx)))
+  let ft_ref = wasm.Ref(wasm.NonNull(wasm.HeapType(ft_idx)))
   let assert Ok(#(mb, ft2_idx)) = wasm.add_type(mb, wasm.Func(None, [], []))
   // f does not implicitly have type ft
   let assert Ok(#(mb, _fb)) =
@@ -1320,14 +1315,14 @@ pub fn type_rec_implicit_function_types_d_test() {
 // WASM testsuite/type-rec.wast #8
 pub fn type_rec_match_recursive_a_test() {
   let mb = wasm.create_module_builder(None)
-  let ft1_ref = wasm.Ref(wasm.NonNull(wasm.ConcreteType(0)))
+  let ft1_ref = wasm.Ref(wasm.NonNull(wasm.HeapType(0)))
   let assert Ok(#(mb, [0, 1])) =
     wasm.add_type_group(mb, [
       wasm.Func(None, [], []),
       wasm.Struct(None, [wasm.ValueType(None, wasm.Immutable, ft1_ref)]),
     ])
   let ft2_idx = 2
-  let ft2_ref = wasm.Ref(wasm.NonNull(wasm.ConcreteType(ft2_idx)))
+  let ft2_ref = wasm.Ref(wasm.NonNull(wasm.HeapType(ft2_idx)))
   let assert Ok(#(mb, [2, 3])) =
     wasm.add_type_group(mb, [
       wasm.Func(None, [], []),
@@ -1349,19 +1344,19 @@ pub fn type_rec_match_recursive_a_test() {
 // WASM testsuite/type-rec.wast #9
 pub fn type_rec_match_recursive_b_test() {
   let mb = wasm.create_module_builder(None)
-  let f1_ref = wasm.Ref(wasm.NonNull(wasm.ConcreteType(0)))
+  let f1_ref = wasm.Ref(wasm.NonNull(wasm.HeapType(0)))
   let assert Ok(#(mb, [0, 1])) =
     wasm.add_type_group(mb, [
       wasm.Func(None, [], []),
       wasm.Struct(None, [wasm.ValueType(None, wasm.Immutable, f1_ref)]),
     ])
-  let f2_ref = wasm.Ref(wasm.NonNull(wasm.ConcreteType(2)))
+  let f2_ref = wasm.Ref(wasm.NonNull(wasm.HeapType(2)))
   let assert Ok(#(mb, [2, 3])) =
     wasm.add_type_group(mb, [
       wasm.Func(None, [], []),
       wasm.Struct(None, [wasm.ValueType(None, wasm.Immutable, f2_ref)]),
     ])
-  let g1_ref = wasm.Ref(wasm.NonNull(wasm.ConcreteType(4)))
+  let g1_ref = wasm.Ref(wasm.NonNull(wasm.HeapType(4)))
   let assert Ok(#(mb, [4, 5])) =
     wasm.add_type_group(mb, [
       wasm.Func(None, [], []),
@@ -1374,7 +1369,7 @@ pub fn type_rec_match_recursive_b_test() {
         )),
       ),
     ])
-  let g2_ref = wasm.Ref(wasm.NonNull(wasm.ConcreteType(6)))
+  let g2_ref = wasm.Ref(wasm.NonNull(wasm.HeapType(6)))
   let assert Ok(#(mb, [g2_idx, 7])) =
     wasm.add_type_group(mb, [
       wasm.Func(None, [], []),
@@ -1399,7 +1394,7 @@ pub fn type_rec_match_recursive_b_test() {
 // WASM testsuite/type-rec.wast #10
 pub fn type_rec_match_recursive_c_test() {
   let mb = wasm.create_module_builder(None)
-  let ft1_ref = wasm.Ref(wasm.NonNull(wasm.ConcreteType(0)))
+  let ft1_ref = wasm.Ref(wasm.NonNull(wasm.HeapType(0)))
   let assert Ok(#(mb, [0, 1])) =
     wasm.add_type_group(mb, [
       wasm.Func(None, [], []),
@@ -1426,7 +1421,7 @@ pub fn type_rec_match_recursive_c_test() {
 // WASM testsuite/type-rec.wast #11
 pub fn type_rec_match_recursive_d_test() {
   let mb = wasm.create_module_builder(None)
-  let ft0_ref = wasm.Ref(wasm.NonNull(wasm.ConcreteType(0)))
+  let ft0_ref = wasm.Ref(wasm.NonNull(wasm.HeapType(0)))
   let assert Ok(#(mb, [0, 1])) =
     wasm.add_type_group(mb, [
       wasm.Func(None, [], []),
@@ -1437,7 +1432,7 @@ pub fn type_rec_match_recursive_d_test() {
       wasm.Func(None, [], []),
       wasm.Struct(None, [wasm.ValueType(None, wasm.Immutable, ft0_ref)]),
     ])
-  let ft1_ref = wasm.Ref(wasm.NonNull(wasm.ConcreteType(2)))
+  let ft1_ref = wasm.Ref(wasm.NonNull(wasm.HeapType(2)))
   let assert Ok(#(mb, [ft2_idx, 5])) =
     wasm.add_type_group(mb, [
       wasm.Func(None, [], []),
@@ -1458,7 +1453,7 @@ pub fn type_rec_match_recursive_d_test() {
 // WASM testsuite/type-rec.wast #12
 pub fn type_rec_match_recursive_e_test() {
   let mb = wasm.create_module_builder(None)
-  let ft1_ref = wasm.Ref(wasm.NonNull(wasm.ConcreteType(0)))
+  let ft1_ref = wasm.Ref(wasm.NonNull(wasm.HeapType(0)))
   let assert Ok(#(mb, [0, 1])) =
     wasm.add_type_group(mb, [
       wasm.Func(None, [], []),
@@ -1485,7 +1480,7 @@ pub fn type_rec_match_recursive_e_test() {
 // WASM testsuite/type-rec.wast #13
 pub fn type_rec_match_recursive_f_test() {
   let mb = wasm.create_module_builder(None)
-  let ft1_ref = wasm.Ref(wasm.NonNull(wasm.ConcreteType(0)))
+  let ft1_ref = wasm.Ref(wasm.NonNull(wasm.HeapType(0)))
   let assert Ok(#(mb, [0, 1])) =
     wasm.add_type_group(mb, [
       wasm.Func(None, [], []),
@@ -1535,7 +1530,7 @@ pub fn type_subtyping_definitions_a_test() {
               None,
               wasm.Immutable,
               // anyref
-              wasm.Ref(wasm.Nullable(wasm.AbstractAny)),
+              wasm.Ref(wasm.Nullable(wasm.HeapAny)),
             ),
           ),
         ),
@@ -1547,7 +1542,7 @@ pub fn type_subtyping_definitions_a_test() {
             wasm.ValueType(
               None,
               wasm.Immutable,
-              wasm.Ref(wasm.Nullable(wasm.ConcreteType(0))),
+              wasm.Ref(wasm.Nullable(wasm.HeapType(0))),
             ),
           ),
         ),
@@ -1560,7 +1555,7 @@ pub fn type_subtyping_definitions_a_test() {
               None,
               wasm.Immutable,
               // anyref
-              wasm.Ref(wasm.NonNull(wasm.ConcreteType(1))),
+              wasm.Ref(wasm.NonNull(wasm.HeapType(1))),
             ),
           ),
         ),
@@ -1602,7 +1597,7 @@ pub fn type_subtyping_definitions_b_test() {
             wasm.ValueType(
               None,
               wasm.Immutable,
-              wasm.Ref(wasm.Nullable(wasm.ConcreteType(0))),
+              wasm.Ref(wasm.Nullable(wasm.HeapType(0))),
             ),
           ]),
         ),
@@ -1613,7 +1608,7 @@ pub fn type_subtyping_definitions_b_test() {
             wasm.ValueType(
               None,
               wasm.Immutable,
-              wasm.Ref(wasm.NonNull(wasm.ConcreteType(0))),
+              wasm.Ref(wasm.NonNull(wasm.HeapType(0))),
             ),
             wasm.ValueType(None, wasm.Mutable, wasm.I64),
           ]),
@@ -1625,7 +1620,7 @@ pub fn type_subtyping_definitions_b_test() {
             wasm.ValueType(
               None,
               wasm.Immutable,
-              wasm.Ref(wasm.NonNull(wasm.ConcreteType(1))),
+              wasm.Ref(wasm.NonNull(wasm.HeapType(1))),
             ),
             wasm.ValueType(None, wasm.Mutable, wasm.I64),
           ]),
@@ -1646,26 +1641,26 @@ pub fn type_subtyping_definitions_c_test() {
         wasm.SubOpen([0], wasm.Struct(None, [])),
         wasm.SubOpen(
           [],
-          wasm.Func(None, [wasm.Ref(wasm.NonNull(wasm.ConcreteType(1)))], [
-            wasm.Ref(wasm.Nullable(wasm.AbstractAny)),
+          wasm.Func(None, [wasm.Ref(wasm.NonNull(wasm.HeapType(1)))], [
+            wasm.Ref(wasm.Nullable(wasm.HeapAny)),
           ]),
         ),
         wasm.SubOpen(
           [2],
-          wasm.Func(None, [wasm.Ref(wasm.NonNull(wasm.ConcreteType(0)))], [
-            wasm.Ref(wasm.NonNull(wasm.AbstractAny)),
+          wasm.Func(None, [wasm.Ref(wasm.NonNull(wasm.HeapType(0)))], [
+            wasm.Ref(wasm.NonNull(wasm.HeapAny)),
           ]),
         ),
         wasm.SubOpen(
           [3],
-          wasm.Func(None, [wasm.Ref(wasm.Nullable(wasm.ConcreteType(0)))], [
-            wasm.Ref(wasm.NonNull(wasm.ConcreteType(0))),
+          wasm.Func(None, [wasm.Ref(wasm.Nullable(wasm.HeapType(0)))], [
+            wasm.Ref(wasm.NonNull(wasm.HeapType(0))),
           ]),
         ),
         wasm.SubOpen(
           [4],
-          wasm.Func(None, [wasm.Ref(wasm.Nullable(wasm.AbstractStruct))], [
-            wasm.Ref(wasm.NonNull(wasm.ConcreteType(1))),
+          wasm.Func(None, [wasm.Ref(wasm.Nullable(wasm.HeapStruct))], [
+            wasm.Ref(wasm.NonNull(wasm.HeapType(1))),
           ]),
         ),
       ],
@@ -1911,9 +1906,9 @@ pub fn emit_memory_instructions_test() {
 }
 
 pub fn emit_reftypes_and_global_import_test() {
-  let any_ref = wasm.Ref(wasm.NonNull(wasm.AbstractAny))
-  let maybe_list_ref = wasm.Ref(wasm.Nullable(wasm.ConcreteType(0)))
-  let list_ref = wasm.Ref(wasm.NonNull(wasm.ConcreteType(0)))
+  let any_ref = wasm.Ref(wasm.NonNull(wasm.HeapAny))
+  let maybe_list_ref = wasm.Ref(wasm.Nullable(wasm.HeapType(0)))
+  let list_ref = wasm.Ref(wasm.NonNull(wasm.HeapType(0)))
   let mb = wasm.create_module_builder(None)
   // define the list type, the reducer type, and the fold type
   wasm.add_type(
@@ -1930,7 +1925,7 @@ pub fn emit_reftypes_and_global_import_test() {
     _,
     wasm.Func(
       None,
-      [list_ref, any_ref, wasm.Ref(wasm.NonNull(wasm.ConcreteType(1)))],
+      [list_ref, any_ref, wasm.Ref(wasm.NonNull(wasm.HeapType(1)))],
       [any_ref],
     ),
   ))

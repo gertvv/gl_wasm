@@ -29,12 +29,11 @@ Create binary WebAssembly modules in Gleam.
 
 ### Changes for gl_wasm 2.0
 
-- [ ] Remove deprecated instructions
-- [ ] Rename HeapType variants
+- [x] Remove deprecated instructions
+- [x] Rename HeapType variants
 - [ ] Changes to SubType
 - [ ] Use BigInt for i64
 - [ ] Separate types, building, validation, and emission
-- [ ] Make it possible to share types with gl_wat?
 - [ ] Allow emission without validation
 - [ ] Structured error type?
 
