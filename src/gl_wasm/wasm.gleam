@@ -1375,20 +1375,40 @@ pub fn add_instruction(
       })
     }
     Branch(label_index) -> {
-      use branch_to <- result.try(label_by_index(fb, label_index))
-      use #(fb, _popped) <- result.try(pop_many(fb, branch_to.result))
+      use lblt <- result.try(label_types(fb, label_index))
+      use #(fb, _popped) <- result.try(pop_many(fb, lblt))
       unreachable(fb)
     }
     BranchIf(label_index) -> {
-      use branch_to <- result.try(label_by_index(fb, label_index))
-      // TODO: support loop params
+      use lblt <- result.try(label_types(fb, label_index))
       use #(fb, _popped) <- result.try(pop_one(fb, Known(I32)))
-      use #(fb, _popped) <- result.map(pop_many(fb, branch_to.result))
-      push_many(fb, branch_to.result)
+      use #(fb, _popped) <- result.map(pop_many(fb, lblt))
+      push_many(fb, lblt)
     }
-    BranchTable(label_indices:, default_label_index:) -> todo
+    BranchTable(label_indices:, default_label_index:) -> {
+      use #(fb, _) <- result.try(pop_one(fb, Known(I32)))
+      use lblt <- result.try(label_types(fb, default_label_index))
+      let arity = list.length(lblt)
+      use _ <- result.try(
+        list.try_fold(label_indices, Nil, fn(_, i) {
+          use lblt <- result.try(label_types(fb, i))
+          case list.length(lblt) == arity {
+            True -> pop_many(fb, lblt) |> result.replace(Nil)
+            False ->
+              Error(
+                "Label $"
+                <> int.to_string(i)
+                <> " arity does not equal that of label $"
+                <> int.to_string(default_label_index),
+              )
+          }
+        }),
+      )
+      use #(fb, _popped) <- result.try(pop_many(fb, lblt))
+      unreachable(fb)
+    }
     BranchOnNull(label_index) -> {
-      use branch_to <- result.try(label_by_index(fb, label_index))
+      use lblt <- result.try(label_types(fb, label_index))
       use #(fb, popped) <- result.try(pop_one(fb, Unknown))
       use vt <- result.try(case popped {
         Known(Ref(Nullable(ht))) -> Ok(Known(Ref(NonNull(ht))))
@@ -1399,12 +1419,12 @@ pub fn add_instruction(
           )
         Unknown -> Ok(Unknown)
       })
-      use #(fb, _popped) <- result.map(pop_many(fb, branch_to.result))
-      let fb = push_many(fb, branch_to.result)
+      use #(fb, _popped) <- result.map(pop_many(fb, lblt))
+      let fb = push_many(fb, lblt)
       push_one(fb, vt)
     }
     BranchOnNonNull(label_index) -> {
-      use branch_to <- result.try(label_by_index(fb, label_index))
+      use lblt <- result.try(label_types(fb, label_index))
       use #(fb, popped) <- result.try(pop_one(fb, Unknown))
       // TODO: can we do this more elegantly with match_*?
       use fb <- result.try(case popped {
@@ -1416,31 +1436,23 @@ pub fn add_instruction(
           )
         Unknown -> Ok(push_one(fb, Unknown))
       })
-      use #(fb, _popped) <- result.map(pop_many(fb, branch_to.result))
-      push_many(fb, branch_to.result)
+      use #(fb, _popped) <- result.map(pop_many(fb, lblt))
+      push_many(fb, lblt)
     }
     BranchOnCast(label_index:, from_ref_type:, to_ref_type:) -> {
-      use branch_to <- result.try(label_by_index(fb, label_index))
-      let branch_ref_type = todo
-      use _ <- result.try(match_ref_types(
-        fb.module_builder,
-        to_ref_type,
-        from_ref_type,
-      ))
-      use _ <- result.try(match_ref_types(
-        fb.module_builder,
-        to_ref_type,
-        branch_ref_type,
-      ))
+      use lblt <- result.try(label_types(fb, label_index))
       use #(fb, _) <- result.try(pop_one(fb, Known(Ref(from_ref_type))))
-      use #(fb, _) <- result.map(pop_many(fb, branch_to.result))
-      let fb = push_many(fb, branch_to.result)
+      let fb = push_one(fb, Known(Ref(to_ref_type)))
+      use #(fb, _) <- result.try(pop_many(fb, lblt))
+      let fb = push_many(fb, lblt)
+      use #(fb, _) <- result.map(pop_one(fb, Known(Ref(to_ref_type))))
       let ref_type = diff_ref_types(from_ref_type, to_ref_type)
       push_one(fb, Known(Ref(ref_type)))
     }
     BranchOnCastFail(label_index:, from_ref_type:, to_ref_type:) -> todo
     Return -> {
       use branch_to <- result.try(bottom_label(fb))
+      // the outer label cannot be a loop, so branch_to.result is safe
       use #(fb, _popped) <- result.try(pop_many(fb, branch_to.result))
       unreachable(fb)
     }
@@ -1490,6 +1502,7 @@ pub fn add_instruction(
         case is_return {
           True -> {
             use branch_to <- result.try(bottom_label(fb))
+            // the outer label cannot be a loop, so aaaaaaaaaaresult is safe
             use #(fb, _popped) <- result.try(pop_many(fb, branch_to.result))
             unreachable(fb)
           }
@@ -2168,6 +2181,17 @@ fn match_defined_types(
       Error(Nil)
     }
     _ -> Ok(Nil)
+  }
+}
+
+fn label_types(
+  fb: CodeBuilder,
+  label_index: Int,
+) -> Result(List(StackValueType), String) {
+  use label <- result.map(label_by_index(fb, label_index))
+  case label.kind {
+    LabelLoop -> label.params
+    _ -> label.result
   }
 }
 
