@@ -16,7 +16,7 @@ pub type ValueType {
   ValueBottom
 }
 
-// HeapType extended with Bottom and replacing ConcreteType by Def
+// HeapType extended with Bottom and replacing HeapType by HeapDef
 pub type HeapType {
   HeapAny
   HeapEq

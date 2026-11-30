@@ -45,10 +45,17 @@ All values, types, and module sections are supported unless listed below.
 - [ ] i64 address type
 - [ ] SIMD
 
-Instructions
+Instructions (with the exceptions listed above)
 
 - [x] Parametric instructions
-- [ ] Control instructions
+- [x] Control instructions
+- [x] Variable instructions
+- [x] Table instructions
+- [x] Memory instructions
+- [x] Reference instructions
+- [x] Aggregate instructions
+- [ ] Numeric instructions
+- [ ] Vector instructions
 
 ## Usage
 

@@ -375,6 +375,12 @@ type LabelKind {
   LabelElse
 }
 
+type CallKind {
+  DirectKind
+  IndirectKind(table_index: Int)
+  RefKind
+}
+
 pub type Catch {
   Catch(tag_index: Int, label_index: Int)
   CatchRef(tag_index: Int, label_index: Int)
@@ -426,6 +432,9 @@ pub type Instruction {
   RefEq
   RefTest(ref_type: RefType)
   RefCast(ref_type: RefType)
+  RefI31
+  I31GetS
+  I31GetU
   StructNew(type_index: Int)
   StructNewDefault(type_index: Int)
   StructGet(type_index: Int, field_index: Int)
@@ -436,7 +445,7 @@ pub type Instruction {
   ArrayNewDefault(type_index: Int)
   ArrayNewFixed(type_index: Int, size: Int)
   ArrayNewData(type_index: Int, data_index: Int)
-  // TODO: ArrayNewElem
+  ArrayNewElem(type_index: Int, element_index: Int)
   ArrayGet(type_index: Int)
   ArrayGetS(type_index: Int)
   ArrayGetU(type_index: Int)
@@ -445,8 +454,9 @@ pub type Instruction {
   ArrayFill(type_index: Int)
   ArrayCopy(type_index: Int, source_type_index: Int)
   ArrayInitData(type_index: Int, data_index: Int)
-  // TODO: ArrayInitElem
-  // TODO: remaining reference instructions
+  ArrayInitElem(type_index: Int, element_index: Int)
+  AnyConvertExtern
+  ExternConvertAny
   //
   // Variable instructions
   LocalGet(local_index: Int)
@@ -480,6 +490,7 @@ pub type Instruction {
   I64Load16U(memory_index: Int, offset: Int, align: Int)
   I64Load32S(memory_index: Int, offset: Int, align: Int)
   I64Load32U(memory_index: Int, offset: Int, align: Int)
+  // TODO: vector load instructions
   I32Store(memory_index: Int, offset: Int, align: Int)
   I64Store(memory_index: Int, offset: Int, align: Int)
   F32Store(memory_index: Int, offset: Int, align: Int)
@@ -489,6 +500,7 @@ pub type Instruction {
   I64Store8(memory_index: Int, offset: Int, align: Int)
   I64Store16(memory_index: Int, offset: Int, align: Int)
   I64Store32(memory_index: Int, offset: Int, align: Int)
+  // TODO: vector store instructions
   MemorySize(memory_index: Int)
   MemoryGrow(memory_index: Int)
   MemoryFill(memory_index: Int)
@@ -1432,36 +1444,45 @@ pub fn add_instruction(
       use #(fb, _popped) <- result.try(pop_many(fb, branch_to.result))
       unreachable(fb)
     }
-    CallIndirect(table_index:, type_index:) -> {
-      use table <- result.try(get_table(fb, table_index))
-      use #(params, results) <- result.try(expect_func(fb, type_index))
-      use _ <- result.try(match_ref_types(
-        fb.module_builder,
-        table.ref_type,
-        Nullable(HeapFunc),
-      ))
-      pop_push_known(fb, [I32, ..list.reverse(params)], results)
-    }
-    ReturnCallIndirect(..) -> todo
-    Call(index) | CallRef(index) | ReturnCall(index) | ReturnCallRef(index) -> {
-      let #(is_return, is_ref) = case instr {
-        Call(_) -> #(False, False)
-        CallRef(_) -> #(False, True)
-        ReturnCall(_) -> #(True, False)
-        _ -> #(True, True)
+    Call(index)
+    | CallIndirect(type_index: index, ..)
+    | CallRef(index)
+    | ReturnCall(index)
+    | ReturnCallIndirect(type_index: index, ..)
+    | ReturnCallRef(index) -> {
+      let #(is_return, kind) = case instr {
+        Call(_) -> #(False, DirectKind)
+        CallIndirect(table_index:, ..) -> #(False, IndirectKind(table_index:))
+        CallRef(_) -> #(False, RefKind)
+        ReturnCall(_) -> #(True, DirectKind)
+        ReturnCallIndirect(table_index:, ..) -> #(
+          True,
+          IndirectKind(table_index:),
+        )
+        _ -> #(True, RefKind)
       }
-      case is_ref {
-        False ->
+      case kind {
+        DirectKind ->
           get_function(fb, index)
           |> result.map(fn(fd) { fd.type_index })
-        True -> Ok(index)
+        IndirectKind(table_index:) -> {
+          use table <- result.try(get_table(fb, table_index))
+          use _ <- result.map(match_ref_types(
+            fb.module_builder,
+            table.ref_type,
+            Nullable(HeapFunc),
+          ))
+          index
+        }
+        RefKind -> Ok(index)
       }
-      |> result.try(get_type(fb, _))
+      |> result.try(expect_func(fb, _))
       |> result.try(fn(t) {
-        let assert Func(params:, result:, ..) = t
-        let to_pop = case is_ref {
-          False -> list.reverse(params)
-          True -> [Ref(NonNull(HeapType(index))), ..list.reverse(params)]
+        let #(params, result) = t
+        let to_pop = case kind {
+          DirectKind -> list.reverse(params)
+          IndirectKind(_) -> [I32, ..list.reverse(params)]
+          RefKind -> [Ref(NonNull(HeapType(index))), ..list.reverse(params)]
         }
         pop_push_known(fb, to_pop, result)
       })
@@ -1622,6 +1643,21 @@ pub fn add_instruction(
         Ref(NonNull(HeapType(type_index))),
       ])
     }
+    ArrayNewElem(type_index:, element_index:) -> {
+      use at <- result.try(get_type(fb, type_index))
+      use it <- result.try(unpack_array_item_type(at, type_index))
+      use item_ref_type <- result.try(case it {
+        Ref(ref_type) -> Ok(ref_type)
+        _ -> Error("array.new_elem requires fieldtype to be ref")
+      })
+      use elem <- result.try(get_element(fb, element_index))
+      use _ <- result.try(match_ref_types(
+        fb.module_builder,
+        elem.ref_type,
+        item_ref_type,
+      ))
+      pop_push_known(fb, [I32, I32], [Ref(NonNull(HeapType(type_index)))])
+    }
     ArrayNewData(type_index:, data_index:) -> {
       use at <- result.try(get_type(fb, type_index))
       use it <- result.try(unpack_array_item_type(at, type_index))
@@ -1692,6 +1728,30 @@ pub fn add_instruction(
         [],
       )
     }
+    ArrayInitElem(type_index:, element_index:) -> {
+      use at <- result.try(get_type(fb, type_index))
+      use pt <- result.try(get_array_item_type(at, type_index))
+      use <- bool.guard(
+        pt.mutable != Mutable,
+        Error("array.init_elem on an immutable array"),
+      )
+      use it <- result.try(unpack_array_item_type(at, type_index))
+      use item_ref_type <- result.try(case it {
+        Ref(ref_type) -> Ok(ref_type)
+        _ -> Error("array.init_elem requires fieldtype to be ref")
+      })
+      use elem <- result.try(get_element(fb, element_index))
+      use _ <- result.try(match_ref_types(
+        fb.module_builder,
+        elem.ref_type,
+        item_ref_type,
+      ))
+      pop_push_known(
+        fb,
+        [I32, I32, I32, Ref(Nullable(HeapType(type_index)))],
+        [],
+      )
+    }
     ArrayInitData(type_index:, data_index:) -> {
       use at <- result.try(get_type(fb, type_index))
       use pt <- result.try(get_array_item_type(at, type_index))
@@ -1710,6 +1770,27 @@ pub fn add_instruction(
         [I32, I32, I32, Ref(NonNull(HeapType(type_index)))],
         [],
       )
+    }
+    RefI31 -> pop_push_known(fb, [I32], [Ref(NonNull(HeapI31))])
+    I31GetS -> pop_push_known(fb, [Ref(Nullable(HeapI31))], [I32])
+    I31GetU -> pop_push_known(fb, [Ref(Nullable(HeapI31))], [I32])
+    AnyConvertExtern -> {
+      use #(fb, val) <- result.map(pop_one(fb, Known(Ref(Nullable(HeapExtern)))))
+      let val = case val {
+        Known(Ref(Nullable(_))) -> Nullable(HeapAny)
+        Known(Ref(NonNull(_))) -> NonNull(HeapAny)
+        _ -> NonNull(HeapAny)
+      }
+      push_one(fb, Known(Ref(val)))
+    }
+    ExternConvertAny -> {
+      use #(fb, val) <- result.map(pop_one(fb, Known(Ref(Nullable(HeapAny)))))
+      let val = case val {
+        Known(Ref(Nullable(_))) -> Nullable(HeapExtern)
+        Known(Ref(NonNull(_))) -> NonNull(HeapExtern)
+        _ -> NonNull(HeapExtern)
+      }
+      push_one(fb, Known(Ref(val)))
     }
     LocalGet(local_index) ->
       get_local(fb, local_index)
@@ -3795,6 +3876,12 @@ fn encode_instruction(instr: Instruction) -> BytesTree {
         leb128_encode_unsigned(type_index),
         leb128_encode_unsigned(size),
       ])
+    ArrayNewElem(type_index:, element_index:) ->
+      bytes_tree.concat_bit_arrays([
+        code_instr_array_new_elem,
+        leb128_encode_unsigned(type_index),
+        leb128_encode_unsigned(element_index),
+      ])
     ArrayNewData(type_index:, data_index:) ->
       bytes_tree.concat_bit_arrays([
         code_instr_array_new_data,
@@ -3833,13 +3920,23 @@ fn encode_instruction(instr: Instruction) -> BytesTree {
         leb128_encode_unsigned(type_index),
         leb128_encode_unsigned(source_type_index),
       ])
+    ArrayInitElem(type_index:, element_index:) ->
+      bytes_tree.concat_bit_arrays([
+        code_instr_array_init_elem,
+        leb128_encode_unsigned(type_index),
+        leb128_encode_unsigned(element_index),
+      ])
     ArrayInitData(type_index:, data_index:) ->
       bytes_tree.concat_bit_arrays([
         code_instr_array_init_data,
         leb128_encode_unsigned(type_index),
         leb128_encode_unsigned(data_index),
       ])
-    // TODO: remaining reference instructions
+    RefI31 -> code_instr_ref_i31 |> bt
+    I31GetS -> code_instr_i31_get_s |> bt
+    I31GetU -> code_instr_i31_get_u |> bt
+    AnyConvertExtern -> code_instr_any_convert_extern |> bt
+    ExternConvertAny -> code_instr_extern_convert_any |> bt
     //
     // Parametric instructions
     Drop -> bt(code_instr_drop)
@@ -4469,7 +4566,8 @@ pub fn instruction_to_string(instr: Instruction) -> String {
       instr2("array.new_fixed", type_index, size)
     ArrayNewData(type_index:, data_index:) ->
       instr2("array.new_data", type_index, data_index)
-    // TODO: ArrayNewElem
+    ArrayNewElem(type_index:, element_index:) ->
+      instr2("array.init_elem", type_index, element_index)
     ArrayGet(type_index) -> instr1("array.get", type_index)
     ArrayGetS(type_index) -> instr1("array.get_s", type_index)
     ArrayGetU(type_index) -> instr1("array.get_u", type_index)
@@ -4480,8 +4578,13 @@ pub fn instruction_to_string(instr: Instruction) -> String {
       instr2("array.copy", type_index, source_type_index)
     ArrayInitData(type_index:, data_index:) ->
       instr2("array.init_data", type_index, data_index)
-    // TODO: ArrayInitElem
-    // TODO: remaining reference instructions
+    ArrayInitElem(type_index:, element_index:) ->
+      instr2("array.init_elem", type_index, element_index)
+    RefI31 -> "ref.i31"
+    I31GetS -> "i31.get_s"
+    I31GetU -> "i31.get_u"
+    ExternConvertAny -> "any.convert_extern"
+    AnyConvertExtern -> "extern.convert_any"
     //
     // Parametric instructions
     Drop -> "drop"
@@ -5248,7 +5351,7 @@ const code_instr_array_new_fixed = <<0xfb, 8>>
 
 const code_instr_array_new_data = <<0xfb, 9>>
 
-// missing: array.new_elem
+const code_instr_array_new_elem = <<0xfb, 10>>
 
 const code_instr_array_get = <<0xfb, 11>>
 
@@ -5266,7 +5369,7 @@ const code_instr_array_copy = <<0xfb, 17>>
 
 const code_instr_array_init_data = <<0xfb, 18>>
 
-// missing: array.init_elem
+const code_instr_array_init_elem = <<0xfb, 19>>
 
 const code_instr_ref_test_nonnull = <<0xfb, 20>>
 
@@ -5275,3 +5378,13 @@ const code_instr_ref_test_nullable = <<0xfb, 21>>
 const code_instr_ref_cast_nonnull = <<0xfb, 22>>
 
 const code_instr_ref_cast_nullable = <<0xfb, 23>>
+
+const code_instr_any_convert_extern = <<0xfb, 26>>
+
+const code_instr_extern_convert_any = <<0xfb, 27>>
+
+const code_instr_ref_i31 = <<0xfb, 28>>
+
+const code_instr_i31_get_s = <<0xfb, 29>>
+
+const code_instr_i31_get_u = <<0xfb, 30>>
