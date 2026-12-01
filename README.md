@@ -37,6 +37,8 @@ Create binary WebAssembly modules in Gleam.
 - [ ] Separate types, building, validation, and emission
 - [ ] Allow emission without validation
 - [ ] Structured error type?
+- [ ] Make the final `End` implicit
+- [ ] ...
 
 ### Features
 

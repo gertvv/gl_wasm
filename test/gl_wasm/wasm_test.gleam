@@ -1669,6 +1669,306 @@ pub fn type_subtyping_definitions_c_test() {
     )
 }
 
+// WASM testsuite/br_table.wast #1.1
+pub fn br_table_type_i32_test() {
+  let assert Ok(zero) = wasm.int32_unsigned(0)
+  let mb = wasm.create_module_builder(None)
+  let assert Ok(#(mb, _)) = wasm.add_type(mb, wasm.Func(None, [], []))
+  let assert Ok(#(mb, fb)) =
+    wasm.create_function_builder(mb, wasm.FunctionSignature(0, None, None))
+  let assert Ok(fb) =
+    list.try_fold(
+      [
+        wasm.Block(wasm.BlockEmpty),
+        wasm.I32Const(zero),
+        wasm.BranchTable([0], 0),
+        wasm.I32CntTZ,
+        wasm.Drop,
+        wasm.End,
+        wasm.End,
+      ],
+      fb,
+      wasm.add_instruction,
+    )
+  let assert Ok(_mb) = wasm.finalize_function(mb, fb)
+}
+
+// WASM testsuite/br_table.wast #1.4
+pub fn br_table_type_f64_test() {
+  let assert Ok(zero) = wasm.int32_unsigned(0)
+  let mb = wasm.create_module_builder(None)
+  let assert Ok(#(mb, _)) = wasm.add_type(mb, wasm.Func(None, [], []))
+  let assert Ok(#(mb, fb)) =
+    wasm.create_function_builder(mb, wasm.FunctionSignature(0, None, None))
+  let assert Ok(fb) =
+    list.try_fold(
+      [
+        wasm.Block(wasm.BlockEmpty),
+        wasm.I32Const(zero),
+        wasm.BranchTable([0], 0),
+        wasm.F64Neg,
+        wasm.Drop,
+        wasm.End,
+        wasm.End,
+      ],
+      fb,
+      wasm.add_instruction,
+    )
+  let assert Ok(_mb) = wasm.finalize_function(mb, fb)
+}
+
+// WASM testsuite/br_table.wast #1.8
+pub fn br_table_type_f64_value_test() {
+  let assert Ok(zero) = wasm.int32_unsigned(0)
+  let four = ieee_float.parse("4.0")
+  let mb = wasm.create_module_builder(None)
+  let assert Ok(#(mb, _)) = wasm.add_type(mb, wasm.Func(None, [], [wasm.F64]))
+  let assert Ok(#(mb, fb)) =
+    wasm.create_function_builder(mb, wasm.FunctionSignature(0, None, None))
+  let assert Ok(fb) =
+    list.try_fold(
+      [
+        wasm.Block(wasm.BlockValue(wasm.F64)),
+        wasm.F64Const(four),
+        wasm.I32Const(zero),
+        wasm.BranchTable([0], 0),
+        wasm.F64Neg,
+        wasm.End,
+        wasm.End,
+      ],
+      fb,
+      wasm.add_instruction,
+    )
+  let assert Ok(_mb) = wasm.finalize_function(mb, fb)
+}
+
+// WASM testsuite/br_table.wast #1.13
+pub fn br_table_multiple_test() {
+  let assert Ok(zero) = wasm.int32_unsigned(0)
+  let mb = wasm.create_module_builder(None)
+  let assert Ok(#(mb, _)) =
+    wasm.add_type(mb, wasm.Func(None, [wasm.I32], [wasm.I32]))
+  let assert Ok(#(mb, fb)) =
+    wasm.create_function_builder(mb, wasm.FunctionSignature(0, None, None))
+  let assert Ok(fb) =
+    list.try_fold(
+      [
+        wasm.Block(wasm.BlockEmpty),
+        wasm.Block(wasm.BlockEmpty),
+        wasm.Block(wasm.BlockEmpty),
+        wasm.Block(wasm.BlockEmpty),
+        wasm.Block(wasm.BlockEmpty),
+        wasm.LocalGet(0),
+        wasm.BranchTable([3, 2, 1, 0], 4),
+        wasm.I32Const(zero),
+        wasm.Return,
+        wasm.End,
+        wasm.I32Const(zero),
+        wasm.Return,
+        wasm.End,
+        wasm.I32Const(zero),
+        wasm.Return,
+        wasm.End,
+        wasm.I32Const(zero),
+        wasm.Return,
+        wasm.End,
+        wasm.I32Const(zero),
+        wasm.Return,
+        wasm.End,
+        wasm.I32Const(zero),
+        wasm.End,
+      ],
+      fb,
+      wasm.add_instruction,
+    )
+  let assert Ok(_mb) = wasm.finalize_function(mb, fb)
+}
+
+// WASM testsuite/br_table.wast #1.19
+pub fn br_table_as_block_value_test() {
+  let assert Ok(zero) = wasm.int32_unsigned(0)
+  let mb = wasm.create_module_builder(None)
+  let assert Ok(#(mb, _)) = wasm.add_type(mb, wasm.Func(None, [], [wasm.I32]))
+  let assert Ok(#(mb, fb)) =
+    wasm.create_function_builder(mb, wasm.FunctionSignature(0, None, None))
+  let assert Ok(fb) =
+    list.try_fold(
+      [
+        wasm.Block(wasm.BlockValue(wasm.I32)),
+        wasm.Nop,
+        wasm.Nop,
+        wasm.I32Const(zero),
+        wasm.I32Const(zero),
+        wasm.BranchTable([0, 0], 0),
+        wasm.End,
+        wasm.End,
+      ],
+      fb,
+      wasm.add_instruction,
+    )
+  let assert Ok(_mb) = wasm.finalize_function(mb, fb)
+}
+
+// WASM testsuite/br_table.wast #2
+pub fn br_table_type_arg_void_vs_num_test() {
+  let assert Ok(zero) = wasm.int32_unsigned(0)
+  let mb = wasm.create_module_builder(None)
+  let assert Ok(#(mb, _)) = wasm.add_type(mb, wasm.Func(None, [], [wasm.I32]))
+  let assert Ok(#(_mb, fb)) =
+    wasm.create_function_builder(mb, wasm.FunctionSignature(0, None, None))
+  let assert Error("Too many values on the stack") =
+    list.try_fold(
+      [
+        wasm.Block(wasm.BlockEmpty),
+        wasm.I32Const(zero),
+        wasm.BranchTable([], 0),
+        wasm.I32Const(zero),
+        wasm.End,
+        // wasm.End,
+      ],
+      fb,
+      wasm.add_instruction,
+    )
+}
+
+// WASM testsuite/br_table.wast #3
+pub fn br_table_type_arg_empty_vs_num_test() {
+  let assert Ok(zero) = wasm.int32_unsigned(0)
+  let mb = wasm.create_module_builder(None)
+  let assert Ok(#(mb, _)) = wasm.add_type(mb, wasm.Func(None, [], [wasm.I32]))
+  let assert Ok(#(_mb, fb)) =
+    wasm.create_function_builder(mb, wasm.FunctionSignature(0, None, None))
+  let assert Error("Too few values on the stack") =
+    list.try_fold(
+      [
+        wasm.Block(wasm.BlockEmpty),
+        wasm.BranchTable([], 0),
+        wasm.I32Const(zero),
+        wasm.End,
+      ],
+      fb,
+      wasm.add_instruction,
+    )
+}
+
+// WASM testsuite/br_table.wast #8
+pub fn br_table_type_arg_num_vs_arg_num_test() {
+  let assert Ok(zero) = wasm.int32_unsigned(0)
+  let mb = wasm.create_module_builder(None)
+  let assert Ok(#(mb, _)) = wasm.add_type(mb, wasm.Func(None, [], [wasm.I32]))
+  let assert Ok(#(_mb, fb)) =
+    wasm.create_function_builder(mb, wasm.FunctionSignature(0, None, None))
+  let assert Error("Label $0 arity does not equal that of label $1") =
+    list.try_fold(
+      [
+        wasm.Block(wasm.BlockEmpty),
+        wasm.Block(wasm.BlockValue(wasm.F32)),
+        wasm.F32Const(ieee_float.parse("0.0")),
+        wasm.I32Const(zero),
+        wasm.BranchTable([0], 1),
+      ],
+      fb,
+      wasm.add_instruction,
+    )
+}
+
+// WASM testsuite/br_table.wast #9
+pub fn br_table_mismatched_block_types_test() {
+  let assert Ok(zero) = wasm.int32_unsigned(0)
+  let mb = wasm.create_module_builder(None)
+  let assert Ok(#(mb, _)) = wasm.add_type(mb, wasm.Func(None, [], []))
+  let assert Ok(#(_mb, fb)) =
+    wasm.create_function_builder(mb, wasm.FunctionSignature(0, None, None))
+  let assert Error("Expected i64 at height 0 but got i32") =
+    list.try_fold(
+      [
+        wasm.Block(wasm.BlockValue(wasm.I32)),
+        wasm.Block(wasm.BlockValue(wasm.I64)),
+        wasm.I32Const(zero),
+        wasm.I32Const(zero),
+        wasm.BranchTable([0], 1),
+      ],
+      fb,
+      wasm.add_instruction,
+    )
+}
+
+// WASM testsuite/br_table.wast #?
+pub fn br_table_unbound_label_test() {
+  let assert Ok(zero) = wasm.int32_unsigned(0)
+  let mb = wasm.create_module_builder(None)
+  let assert Ok(#(mb, _)) = wasm.add_type(mb, wasm.Func(None, [], []))
+  let assert Ok(#(_mb, fb)) =
+    wasm.create_function_builder(mb, wasm.FunctionSignature(0, None, None))
+  let assert Error("Too few labels on the stack") =
+    list.try_fold(
+      [
+        wasm.Block(wasm.BlockEmpty),
+        wasm.I32Const(zero),
+        wasm.BranchTable([2], 1),
+      ],
+      fb,
+      wasm.add_instruction,
+    )
+}
+
+pub fn call_indirect_test() {
+  let assert Ok(zero) = wasm.int32_unsigned(0)
+  let mb = wasm.create_module_builder(None)
+  let assert Ok(#(mb, caller_type_idx)) =
+    wasm.add_type(mb, wasm.Func(None, [], []))
+  let assert Ok(#(mb, callee_type_idx)) =
+    wasm.add_type(mb, wasm.Func(None, [wasm.F64, wasm.I32], []))
+  let assert Ok(mb) =
+    wasm.add_table_default(mb, wasm.Limits(0, None), wasm.HeapFunc)
+  let assert Ok(#(mb, fb)) =
+    wasm.create_function_builder(
+      mb,
+      wasm.FunctionSignature(caller_type_idx, None, None),
+    )
+  let assert Ok(fb) =
+    list.try_fold(
+      [
+        wasm.F64Const(ieee_float.parse("1.0")),
+        wasm.I32Const(zero),
+        wasm.I32Const(zero),
+        wasm.CallIndirect(0, callee_type_idx),
+        wasm.End,
+      ],
+      fb,
+      wasm.add_instruction,
+    )
+  let assert Ok(_mb) = wasm.finalize_function(mb, fb)
+}
+
+// WASM testsuite/call_indirect.wast #?
+pub fn call_indirect_type_second_num_vs_num_test() {
+  let assert Ok(zero) = wasm.int32_unsigned(0)
+  let mb = wasm.create_module_builder(None)
+  let assert Ok(#(mb, caller_type_idx)) =
+    wasm.add_type(mb, wasm.Func(None, [], []))
+  let assert Ok(#(mb, callee_type_idx)) =
+    wasm.add_type(mb, wasm.Func(None, [wasm.F64, wasm.I32], []))
+  let assert Ok(mb) =
+    wasm.add_table_default(mb, wasm.Limits(0, None), wasm.HeapFunc)
+  let assert Ok(#(_mb, fb)) =
+    wasm.create_function_builder(
+      mb,
+      wasm.FunctionSignature(caller_type_idx, None, None),
+    )
+  let assert Error("Expected i32 at height 1 but got f64") =
+    list.try_fold(
+      [
+        wasm.I32Const(zero),
+        wasm.F64Const(ieee_float.parse("1.0")),
+        wasm.I32Const(zero),
+        wasm.CallIndirect(0, callee_type_idx),
+      ],
+      fb,
+      wasm.add_instruction,
+    )
+}
+
 const magic = <<0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00>>
 
 pub fn emit_empty_module_test() {
