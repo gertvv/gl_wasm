@@ -550,6 +550,8 @@ pub type Instruction {
   I32CntLZ
   I32CntTZ
   I32PopCnt
+  I32Extend8S
+  I32Extend16S
   I32Add
   I32Sub
   I32Mul
@@ -568,6 +570,9 @@ pub type Instruction {
   I64CntLZ
   I64CntTZ
   I64PopCnt
+  I64Extend8S
+  I64Extend16S
+  I64Extend32S
   I64Add
   I64Sub
   I64Mul
@@ -1989,6 +1994,7 @@ pub fn add_instruction(
     F64Eq | F64NE | F64Lt | F64Gt | F64Le | F64Ge ->
       pop_push_known(fb, [F64, F64], [I32])
     I32CntLZ | I32CntTZ | I32PopCnt -> pop_push_known(fb, [I32], [I32])
+    I32Extend8S | I32Extend16S -> pop_push_known(fb, [I32], [I32])
     I32Add
     | I32Sub
     | I32Mul
@@ -2005,6 +2011,8 @@ pub fn add_instruction(
     | I32RotL
     | I32RotR -> pop_push_known(fb, [I32, I32], [I32])
     I64CntLZ | I64CntTZ | I64PopCnt -> pop_push_known(fb, [I64], [I64])
+    I64Extend8S | I64Extend16S | I64Extend32S ->
+      pop_push_known(fb, [I32], [I32])
     I64Add
     | I64Sub
     | I64Mul
@@ -4188,6 +4196,8 @@ fn encode_instruction(instr: Instruction) -> BytesTree {
     I32CntLZ -> bt(code_instr_i32_cnt_lz)
     I32CntTZ -> bt(code_instr_i32_cnt_tz)
     I32PopCnt -> bt(code_instr_i32_pop_cnt)
+    I32Extend8S -> bt(code_instr_i32_extend8_s)
+    I32Extend16S -> bt(code_instr_i32_extend16_s)
     I32Add -> bt(code_instr_i32_add)
     I32Sub -> bt(code_instr_i32_sub)
     I32Mul -> bt(code_instr_i32_mul)
@@ -4206,6 +4216,9 @@ fn encode_instruction(instr: Instruction) -> BytesTree {
     I64CntLZ -> bt(code_instr_i64_cnt_lz)
     I64CntTZ -> bt(code_instr_i64_cnt_tz)
     I64PopCnt -> bt(code_instr_i64_pop_cnt)
+    I64Extend8S -> bt(code_instr_i64_extend8_s)
+    I64Extend16S -> bt(code_instr_i64_extend16_s)
+    I64Extend32S -> bt(code_instr_i64_extend32_s)
     I64Add -> bt(code_instr_i64_add)
     I64Sub -> bt(code_instr_i64_sub)
     I64Mul -> bt(code_instr_i64_mul)
@@ -4743,6 +4756,8 @@ pub fn instruction_to_string(instr: Instruction) -> String {
     I32CntLZ -> "i32.clz"
     I32CntTZ -> "i32.ctz"
     I32PopCnt -> "i32.popcnt"
+    I32Extend8S -> "i32.extend8_s"
+    I32Extend16S -> "i32.extend16_s"
     I32Add -> "i32.add"
     I32Sub -> "i32.sub"
     I32Mul -> "i32.mul"
@@ -4761,6 +4776,9 @@ pub fn instruction_to_string(instr: Instruction) -> String {
     I64CntLZ -> "i64.clz"
     I64CntTZ -> "i64.ctz"
     I64PopCnt -> "i64.popcnt"
+    I64Extend8S -> "i64.extend8_s"
+    I64Extend16S -> "i64.extend16_s"
+    I64Extend32S -> "i64.extend32_s"
     I64Add -> "i64.add"
     I64Sub -> "i64.sub"
     I64Mul -> "i64.mul"
@@ -5344,6 +5362,16 @@ const code_instr_f64_min = <<0xa4>>
 const code_instr_f64_max = <<0xa5>>
 
 const code_instr_f64_copy_sign = <<0xa6>>
+
+const code_instr_i32_extend8_s = <<0xC0>>
+
+const code_instr_i32_extend16_s = <<0xC1>>
+
+const code_instr_i64_extend8_s = <<0xC2>>
+
+const code_instr_i64_extend16_s = <<0xC3>>
+
+const code_instr_i64_extend32_s = <<0xC4>>
 
 const code_instr_ref_null = <<0xd0>>
 
