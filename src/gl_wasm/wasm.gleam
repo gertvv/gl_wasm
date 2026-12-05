@@ -2938,7 +2938,7 @@ pub fn create_active_element_offset_builder_for_element_builder(
   table_index: Int,
 ) -> Result(CodeBuilder, String) {
   use table <- result.try(get_table_by_index(mb, table_index))
-  use _ <- result.try(match_ref_types(mb, table.ref_type, ref_type))
+  use _ <- result.try(match_ref_types(mb, ref_type, table.ref_type))
   create_code_builder(
     mb,
     BuildActiveElementOffsetExpr(ref_type, table_index),
@@ -2964,7 +2964,7 @@ pub fn finalize_active_element_offset_for_element_builder(
         ),
       ))
     }
-    BuildActiveDataOffset(..), _ -> Error("Initializer incomplete")
+    BuildActiveElementOffsetExpr(..), _ -> Error("Initializer incomplete")
     _, _ ->
       Error(
         "CodeBuilder does not build a table offset for active element by expression",
@@ -2981,7 +2981,7 @@ pub fn create_active_element_offset_builder_by_indices(
 ) -> Result(CodeBuilder, String) {
   use _ <- result.try(validate_function_indices(mb, func_indices))
   use table <- result.try(get_table_by_index(mb, table_index))
-  use _ <- result.try(match_ref_types(mb, table.ref_type, NonNull(HeapFunc)))
+  use _ <- result.try(match_ref_types(mb, NonNull(HeapFunc), table.ref_type))
   create_code_builder(
     mb,
     BuildActiveElementOffsetIdx(func_indices, table_index),
@@ -3038,7 +3038,7 @@ pub fn finalize_element_initializer(
       let eb = ElementBuilder(..eb, inits: [init, ..eb.inits])
       Ok(eb)
     }
-    BuildActiveDataOffset(..), _ -> Error("Initializer incomplete")
+    BuildElementInitializer, _ -> Error("Initializer incomplete")
     _, _ -> Error("CodeBuilder does not build an element initializer")
   }
 }

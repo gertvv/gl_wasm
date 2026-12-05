@@ -981,6 +981,47 @@ pub fn table_get_extern_vs_func_test() {
   ))
 }
 
+pub fn elem_func_test() {
+  let assert Ok(two) = wasm.int32_unsigned(2)
+  // Setup
+  let mb = wasm.create_module_builder(None)
+  let assert Ok(#(mb, 0)) = wasm.add_type(mb, wasm.Func(None, [], []))
+  let assert Ok(mb) =
+    wasm.add_table_default(mb, wasm.Limits(30, Some(30)), wasm.HeapFunc)
+  let assert Ok(mb) =
+    wasm.import_function(mb, 0, None, wasm.ImportSource("mod", "f0"))
+  let assert Ok(mb) =
+    wasm.import_function(mb, 0, None, wasm.ImportSource("mod", "f1"))
+  let assert Ok(mb) =
+    wasm.import_function(mb, 0, None, wasm.ImportSource("mod", "f2"))
+  let assert Ok(mb) =
+    wasm.import_function(mb, 0, None, wasm.ImportSource("mod", "f3"))
+  let assert Ok(mb) =
+    wasm.import_function(mb, 0, None, wasm.ImportSource("mod", "f4"))
+  // By function indices
+  let assert Ok(ob) =
+    wasm.create_active_element_offset_builder_by_indices(mb, 0, [3, 1, 4, 1])
+  let assert Ok(ob) =
+    list.try_fold([wasm.I32Const(two), wasm.End], ob, wasm.add_instruction)
+  let assert Ok(mb) = wasm.finalize_active_element_offset_by_indices(mb, ob)
+  // Using expressions
+  let assert Ok(ob) =
+    wasm.create_active_element_offset_builder_for_element_builder(
+      mb,
+      wasm.NonNull(wasm.HeapFunc),
+      0,
+    )
+  let assert Ok(ob) =
+    list.try_fold([wasm.I32Const(two), wasm.End], ob, wasm.add_instruction)
+  let assert Ok(eb) =
+    wasm.finalize_active_element_offset_for_element_builder(ob)
+  let assert Ok(ib) = wasm.create_element_initializer_builder(eb)
+  let assert Ok(ib) =
+    list.try_fold([wasm.RefFunc(0), wasm.End], ib, wasm.add_instruction)
+  let assert Ok(eb) = wasm.finalize_element_initializer(eb, ib)
+  let assert Ok(_mb) = wasm.finalize_element(mb, eb)
+}
+
 // WASM testsuite/type-equivalence.wast #1
 pub fn type_equiv_simple_test() {
   let mb = wasm.create_module_builder(None)
