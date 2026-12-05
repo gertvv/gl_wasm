@@ -616,6 +616,39 @@ pub type Instruction {
   F64Min
   F64Max
   F64CopySign
+  I32WrapI64
+  I32TruncF32S
+  I32TruncF32U
+  I32TruncF64S
+  I32TruncF64U
+  I32TruncSatF32S
+  I32TruncSatF32U
+  I32TruncSatF64S
+  I32TruncSatF64U
+  I64ExtendI32S
+  I64ExtendI32U
+  I64TruncF32S
+  I64TruncF32U
+  I64TruncF64S
+  I64TruncF64U
+  I64TruncSatF32S
+  I64TruncSatF32U
+  I64TruncSatF64S
+  I64TruncSatF64U
+  F32DemoteF64
+  F32ConvertI32S
+  F32ConvertI32U
+  F32ConvertI64S
+  F32ConvertI64U
+  F64PromoteF32
+  F64ConvertI32S
+  F64ConvertI32U
+  F64ConvertI64S
+  F64ConvertI64U
+  I32ReinterpretF32
+  I64ReinterpretF64
+  F32ReinterpretI32
+  F64ReinterpretI64
   // TODO: conversions / truncations / etc.
   //
   // Vector instructions
@@ -2036,6 +2069,26 @@ pub fn add_instruction(
       pop_push_known(fb, [F64], [F64])
     F64Add | F64Sub | F64Mul | F64Div | F64Min | F64Max | F64CopySign ->
       pop_push_known(fb, [F64, F64], [F64])
+    I32WrapI64 -> pop_push_known(fb, [I64], [I32])
+    I32TruncF32S | I32TruncF32U -> pop_push_known(fb, [F32], [I32])
+    I32TruncF64S | I32TruncF64U -> pop_push_known(fb, [F64], [I32])
+    I32TruncSatF32S | I32TruncSatF32U -> pop_push_known(fb, [F32], [I32])
+    I32TruncSatF64S | I32TruncSatF64U -> pop_push_known(fb, [F64], [I32])
+    I64ExtendI32S | I64ExtendI32U -> pop_push_known(fb, [I32], [I64])
+    I64TruncF32S | I64TruncF32U -> pop_push_known(fb, [F32], [I64])
+    I64TruncF64S | I64TruncF64U -> pop_push_known(fb, [F64], [I64])
+    I64TruncSatF32S | I64TruncSatF32U -> pop_push_known(fb, [F32], [I64])
+    I64TruncSatF64S | I64TruncSatF64U -> pop_push_known(fb, [F64], [I64])
+    F32DemoteF64 -> pop_push_known(fb, [F64], [F32])
+    F32ConvertI32S | F32ConvertI32U -> pop_push_known(fb, [I32], [F32])
+    F32ConvertI64S | F32ConvertI64U -> pop_push_known(fb, [I64], [F32])
+    F64PromoteF32 -> pop_push_known(fb, [F32], [F64])
+    F64ConvertI32S | F64ConvertI32U -> pop_push_known(fb, [I32], [F64])
+    F64ConvertI64S | F64ConvertI64U -> pop_push_known(fb, [I64], [F64])
+    I32ReinterpretF32 -> pop_push_known(fb, [F32], [I32])
+    I64ReinterpretF64 -> pop_push_known(fb, [F64], [I64])
+    F32ReinterpretI32 -> pop_push_known(fb, [I32], [F32])
+    F64ReinterpretI64 -> pop_push_known(fb, [F64], [I64])
   }
   |> result.map(fn(fb) { CodeBuilder(..fb, code: [instr, ..fb.code]) })
 }
@@ -4262,7 +4315,39 @@ fn encode_instruction(instr: Instruction) -> BytesTree {
     F64Min -> bt(code_instr_f64_min)
     F64Max -> bt(code_instr_f64_max)
     F64CopySign -> bt(code_instr_f64_copy_sign)
-    // TODO: conversions / truncations / etc.
+    I32WrapI64 -> bt(code_instr_i32_wrap_i64)
+    I32TruncF32S -> bt(code_instr_i32_trunc_f32_s)
+    I32TruncF32U -> bt(code_instr_i32_trunc_f32_u)
+    I32TruncF64S -> bt(code_instr_i32_trunc_f64_s)
+    I32TruncF64U -> bt(code_instr_i32_trunc_f64_u)
+    I32TruncSatF32S -> bt(code_instr_i32_trunc_sat_f32_s)
+    I32TruncSatF32U -> bt(code_instr_i32_trunc_sat_f32_u)
+    I32TruncSatF64S -> bt(code_instr_i32_trunc_sat_f64_s)
+    I32TruncSatF64U -> bt(code_instr_i32_trunc_sat_f64_u)
+    I64ExtendI32S -> bt(code_instr_i64_extend_i32_s)
+    I64ExtendI32U -> bt(code_instr_i64_extend_i32_u)
+    I64TruncF32S -> bt(code_instr_i64_trunc_f32_s)
+    I64TruncF32U -> bt(code_instr_i64_trunc_f32_u)
+    I64TruncF64S -> bt(code_instr_i64_trunc_f64_s)
+    I64TruncF64U -> bt(code_instr_i64_trunc_f64_u)
+    I64TruncSatF32S -> bt(code_instr_i64_trunc_sat_f32_s)
+    I64TruncSatF32U -> bt(code_instr_i64_trunc_sat_f32_u)
+    I64TruncSatF64S -> bt(code_instr_i64_trunc_sat_f64_s)
+    I64TruncSatF64U -> bt(code_instr_i64_trunc_sat_f64_u)
+    F32DemoteF64 -> bt(code_instr_f32_demote_f64)
+    F32ConvertI32S -> bt(code_instr_f32_convert_i32_s)
+    F32ConvertI32U -> bt(code_instr_f32_convert_i32_u)
+    F32ConvertI64S -> bt(code_instr_f32_convert_i64_s)
+    F32ConvertI64U -> bt(code_instr_f32_convert_i64_u)
+    F64PromoteF32 -> bt(code_instr_f64_promote_f32)
+    F64ConvertI32S -> bt(code_instr_f64_convert_i32_s)
+    F64ConvertI32U -> bt(code_instr_f64_convert_i32_u)
+    F64ConvertI64S -> bt(code_instr_f64_convert_i64_s)
+    F64ConvertI64U -> bt(code_instr_f64_convert_i64_u)
+    I32ReinterpretF32 -> bt(code_instr_i32_reinterpret_f32)
+    I64ReinterpretF64 -> bt(code_instr_i64_reinterpret_f64)
+    F32ReinterpretI32 -> bt(code_instr_f32_reinterpret_i32)
+    F64ReinterpretI64 -> bt(code_instr_f64_reinterpret_i64)
     //
     // Vector instructions
     // TODO: vector instructions
@@ -4822,7 +4907,39 @@ pub fn instruction_to_string(instr: Instruction) -> String {
     F64Min -> "f64.min"
     F64Max -> "f64.max"
     F64CopySign -> "f64.copysign"
-    // TODO: conversions / truncations / etc.
+    I32WrapI64 -> "i32.wrap_i64"
+    I32TruncF32S -> "i32.trunc_f32_s"
+    I32TruncF32U -> "i32.trunc_f32_u"
+    I32TruncF64S -> "i32.trunc_f64_s"
+    I32TruncF64U -> "i32.trunc_f64_u"
+    I32TruncSatF32S -> "i32.trunc_sat_f32_s"
+    I32TruncSatF32U -> "i32.trunc_sat_f32_u"
+    I32TruncSatF64S -> "i32.trunc_sat_f64_s"
+    I32TruncSatF64U -> "i32.trunc_sat_f64_u"
+    I64ExtendI32S -> "i64.extend_i32_s"
+    I64ExtendI32U -> "i64.extend_i32_u"
+    I64TruncF32S -> "i64.trunc_f32_s"
+    I64TruncF32U -> "i64.trunc_f32_u"
+    I64TruncF64S -> "i64.trunc_f64_s"
+    I64TruncF64U -> "i64.trunc_f64_u"
+    I64TruncSatF32S -> "i64.trunc_sat_f32_s"
+    I64TruncSatF32U -> "i64.trunc_sat_f32_u"
+    I64TruncSatF64S -> "i64.trunc_sat_f64_s"
+    I64TruncSatF64U -> "i64.trunc_sat_f64_u"
+    F32DemoteF64 -> "f32.demote_f64"
+    F32ConvertI32S -> "f32.convert_i32_s"
+    F32ConvertI32U -> "f32.convert_i32_u"
+    F32ConvertI64S -> "f32.convert_i64_s"
+    F32ConvertI64U -> "f32.convert_i64_u"
+    F64PromoteF32 -> "f64.promote_f32"
+    F64ConvertI32S -> "f64.convert_i32_s"
+    F64ConvertI32U -> "f64.convert_i32_u"
+    F64ConvertI64S -> "f64.convert_i64_s"
+    F64ConvertI64U -> "f64.convert_i64_u"
+    I32ReinterpretF32 -> "i32.reinterpret_f32"
+    I64ReinterpretF64 -> "i64.reinterpret_f64"
+    F32ReinterpretI32 -> "f32.reinterpret_i32"
+    F64ReinterpretI64 -> "f64.reinterpret_i64"
     //
     // Vector instructions
     // TODO: vector instructions
@@ -5363,6 +5480,56 @@ const code_instr_f64_max = <<0xa5>>
 
 const code_instr_f64_copy_sign = <<0xa6>>
 
+const code_instr_i32_wrap_i64 = <<0xa7>>
+
+const code_instr_i32_trunc_f32_s = <<0xa8>>
+
+const code_instr_i32_trunc_f32_u = <<0xa9>>
+
+const code_instr_i32_trunc_f64_s = <<0xaa>>
+
+const code_instr_i32_trunc_f64_u = <<0xab>>
+
+const code_instr_i64_extend_i32_s = <<0xac>>
+
+const code_instr_i64_extend_i32_u = <<0xad>>
+
+const code_instr_i64_trunc_f32_s = <<0xae>>
+
+const code_instr_i64_trunc_f32_u = <<0xaf>>
+
+const code_instr_i64_trunc_f64_s = <<0xb0>>
+
+const code_instr_i64_trunc_f64_u = <<0xb1>>
+
+const code_instr_f32_convert_i32_s = <<0xb2>>
+
+const code_instr_f32_convert_i32_u = <<0xb3>>
+
+const code_instr_f32_convert_i64_s = <<0xb4>>
+
+const code_instr_f32_convert_i64_u = <<0xb5>>
+
+const code_instr_f32_demote_f64 = <<0xb6>>
+
+const code_instr_f64_convert_i32_s = <<0xb7>>
+
+const code_instr_f64_convert_i32_u = <<0xb8>>
+
+const code_instr_f64_convert_i64_s = <<0xb9>>
+
+const code_instr_f64_convert_i64_u = <<0xba>>
+
+const code_instr_f64_promote_f32 = <<0xbb>>
+
+const code_instr_i32_reinterpret_f32 = <<0xbc>>
+
+const code_instr_i64_reinterpret_f64 = <<0xbd>>
+
+const code_instr_f32_reinterpret_i32 = <<0xbe>>
+
+const code_instr_f64_reinterpret_i64 = <<0xbf>>
+
 const code_instr_i32_extend8_s = <<0xC0>>
 
 const code_instr_i32_extend16_s = <<0xC1>>
@@ -5372,6 +5539,22 @@ const code_instr_i64_extend8_s = <<0xC2>>
 const code_instr_i64_extend16_s = <<0xC3>>
 
 const code_instr_i64_extend32_s = <<0xC4>>
+
+const code_instr_i32_trunc_sat_f32_s = <<0xfc, 0>>
+
+const code_instr_i32_trunc_sat_f32_u = <<0xfc, 1>>
+
+const code_instr_i32_trunc_sat_f64_s = <<0xfc, 2>>
+
+const code_instr_i32_trunc_sat_f64_u = <<0xfc, 3>>
+
+const code_instr_i64_trunc_sat_f32_s = <<0xfc, 4>>
+
+const code_instr_i64_trunc_sat_f32_u = <<0xfc, 5>>
+
+const code_instr_i64_trunc_sat_f64_s = <<0xfc, 6>>
+
+const code_instr_i64_trunc_sat_f64_u = <<0xfc, 7>>
 
 const code_instr_ref_null = <<0xd0>>
 
