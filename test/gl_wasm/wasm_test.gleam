@@ -2194,6 +2194,26 @@ pub fn emit_locals_and_blocks_test() {
   )
 }
 
+pub fn emit_large_i32_test() {
+  // This very large unsigned int32 is reinterpreted as signed -2
+  let assert Ok(large) = wasm.int32_unsigned(0xFFFFFFFE)
+  let mb = wasm.create_module_builder(None)
+  let assert Ok(#(mb, tidx)) = wasm.add_type(mb, wasm.Func(None, [], []))
+  let assert Ok(#(mb, fb)) =
+    wasm.create_function_builder(mb, wasm.FunctionSignature(tidx, None, None))
+  let assert Ok(fb) =
+    list.try_fold(
+      [wasm.I32Const(large), wasm.Drop, wasm.End],
+      fb,
+      wasm.add_instruction,
+    )
+  let assert Ok(mb) = wasm.finalize_function(mb, fb)
+  let assert Ok(<<0x01, 0x05, 0x00, 0x41, 0x7e, 0x1a, 0x0b>>) =
+    wasm.emit_module(mb, memory_output_stream())
+    |> result.map(bytes_tree.to_bit_array)
+    |> result.map(section_content(_, 10))
+}
+
 pub fn emit_memory_instructions_test() {
   let assert Ok(zero) = wasm.int32_unsigned(0)
   let mb = wasm.create_module_builder(None)

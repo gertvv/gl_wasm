@@ -68,11 +68,11 @@ pub fn int64_signed(n: Int) -> Result(Int64, String) {
   Ok(Int64(n))
 }
 
-const int32_u_max = 4_294_967_295
+pub const int32_u_max = 4_294_967_295
 
-const int32_s_min = -2_147_483_648
+pub const int32_s_min = -2_147_483_648
 
-const int32_s_max = 2_147_483_647
+pub const int32_s_max = 2_147_483_647
 
 // --------------------------------------------------------------------------- 
 // Type definitions
@@ -4195,7 +4195,11 @@ fn encode_instruction(instr: Instruction) -> BytesTree {
     I32Const(value) ->
       bytes_tree.concat_bit_arrays([
         code_instr_i32_const,
-        gleb128.encode_signed(value.int),
+        case value.int > int32_s_max {
+          False -> gleb128.encode_signed(value.int)
+          // reinterpret the unsigned value as signed
+          True -> gleb128.encode_signed(value.int - int32_u_max - 1)
+        },
       ])
     I64Const(value) ->
       bytes_tree.concat_bit_arrays([
