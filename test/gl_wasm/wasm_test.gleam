@@ -410,7 +410,8 @@ pub fn add_and_init_memory_test() {
   let assert Ok(zero) = wasm.int32_unsigned(0)
   let assert Ok(four) = wasm.int32_unsigned(4)
   let mb = wasm.create_module_builder(None)
-  let assert Ok(mb) = wasm.add_memory(mb, 1, Some(64))
+  let assert Ok(mb) =
+    wasm.add_memory(mb, wasm.Address32, wasm.Limits(1, Some(64)))
   let assert Ok(mb) = wasm.add_passive_data(mb, <<0x00, 0x01, 0x02, 0x03>>)
   let assert Ok(#(mb, _)) = wasm.add_type(mb, wasm.Func(None, [], []))
   let assert Ok(#(mb, fb)) =
@@ -432,19 +433,26 @@ pub fn add_and_init_memory_test() {
 
 pub fn can_create_multiple_memories_test() {
   let mb = wasm.create_module_builder(None)
-  let assert Ok(mb) = wasm.add_memory(mb, 1, Some(64))
+  let assert Ok(mb) =
+    wasm.add_memory(mb, wasm.Address32, wasm.Limits(1, Some(64)))
 
-  let assert Ok(mb) = wasm.add_memory(mb, 1, None)
+  let assert Ok(mb) = wasm.add_memory(mb, wasm.Address32, wasm.Limits(1, None))
 
   let assert Ok(_mb) =
-    wasm.import_memory(mb, 1, None, wasm.ImportSource("host", "mem"))
+    wasm.import_memory(
+      mb,
+      wasm.Address32,
+      wasm.Limits(1, None),
+      wasm.ImportSource("host", "mem"),
+    )
 }
 
 pub fn can_not_reference_undefined_data_test() {
   let assert Ok(zero) = wasm.int32_unsigned(0)
   let assert Ok(four) = wasm.int32_unsigned(4)
   let mb = wasm.create_module_builder(None)
-  let assert Ok(mb) = wasm.add_memory(mb, 1, Some(64))
+  let assert Ok(mb) =
+    wasm.add_memory(mb, wasm.Address32, wasm.Limits(1, Some(64)))
   let assert Ok(#(mb, _)) = wasm.add_type(mb, wasm.Func(None, [], []))
   let assert Ok(#(_, fb)) =
     wasm.create_function_builder(mb, wasm.FunctionSignature(0, None, None))
@@ -938,7 +946,12 @@ pub fn add_type_group_refer_sibling_test() {
 pub fn table_set_missing_args_test() {
   let mb = wasm.create_module_builder(None)
   let assert Ok(mb) =
-    wasm.add_table_default(mb, wasm.Limits(10, None), wasm.HeapExtern)
+    wasm.add_table_default(
+      mb,
+      wasm.Address32,
+      wasm.Limits(10, None),
+      wasm.HeapExtern,
+    )
   prepared_func(mb, [], [], [
     wasm.TableSet(0),
     wasm.End,
@@ -950,7 +963,12 @@ pub fn table_set_missing_args_test() {
 pub fn table_set_extern_vs_func_test() {
   let mb = wasm.create_module_builder(None)
   let assert Ok(mb) =
-    wasm.add_table_default(mb, wasm.Limits(10, None), wasm.HeapFunc)
+    wasm.add_table_default(
+      mb,
+      wasm.Address32,
+      wasm.Limits(10, None),
+      wasm.HeapFunc,
+    )
   let assert Ok(one) = wasm.int32_unsigned(1)
   prepared_func(mb, [wasm.Ref(wasm.NonNull(wasm.HeapExtern))], [], [
     wasm.I32Const(one),
@@ -967,9 +985,19 @@ pub fn table_set_extern_vs_func_test() {
 pub fn table_get_extern_vs_func_test() {
   let mb = wasm.create_module_builder(None)
   let assert Ok(mb) =
-    wasm.add_table_default(mb, wasm.Limits(1, None), wasm.HeapFunc)
+    wasm.add_table_default(
+      mb,
+      wasm.Address32,
+      wasm.Limits(1, None),
+      wasm.HeapFunc,
+    )
   let assert Ok(mb) =
-    wasm.add_table_default(mb, wasm.Limits(1, None), wasm.HeapExtern)
+    wasm.add_table_default(
+      mb,
+      wasm.Address32,
+      wasm.Limits(1, None),
+      wasm.HeapExtern,
+    )
   let assert Ok(zero) = wasm.int32_unsigned(0)
   prepared_func(mb, [], [wasm.Ref(wasm.NonNull(wasm.HeapFunc))], [
     wasm.I32Const(zero),
@@ -987,7 +1015,12 @@ pub fn elem_func_test() {
   let mb = wasm.create_module_builder(None)
   let assert Ok(#(mb, 0)) = wasm.add_type(mb, wasm.Func(None, [], []))
   let assert Ok(mb) =
-    wasm.add_table_default(mb, wasm.Limits(30, Some(30)), wasm.HeapFunc)
+    wasm.add_table_default(
+      mb,
+      wasm.Address32,
+      wasm.Limits(30, Some(30)),
+      wasm.HeapFunc,
+    )
   let assert Ok(mb) =
     wasm.import_function(mb, 0, None, wasm.ImportSource("mod", "f0"))
   let assert Ok(mb) =
@@ -1961,7 +1994,12 @@ pub fn call_indirect_test() {
   let assert Ok(#(mb, callee_type_idx)) =
     wasm.add_type(mb, wasm.Func(None, [wasm.F64, wasm.I32], []))
   let assert Ok(mb) =
-    wasm.add_table_default(mb, wasm.Limits(0, None), wasm.HeapFunc)
+    wasm.add_table_default(
+      mb,
+      wasm.Address32,
+      wasm.Limits(0, None),
+      wasm.HeapFunc,
+    )
   let assert Ok(#(mb, fb)) =
     wasm.create_function_builder(
       mb,
@@ -1991,7 +2029,12 @@ pub fn call_indirect_type_second_num_vs_num_test() {
   let assert Ok(#(mb, callee_type_idx)) =
     wasm.add_type(mb, wasm.Func(None, [wasm.F64, wasm.I32], []))
   let assert Ok(mb) =
-    wasm.add_table_default(mb, wasm.Limits(0, None), wasm.HeapFunc)
+    wasm.add_table_default(
+      mb,
+      wasm.Address32,
+      wasm.Limits(0, None),
+      wasm.HeapFunc,
+    )
   let assert Ok(#(_mb, fb)) =
     wasm.create_function_builder(
       mb,
@@ -2219,8 +2262,8 @@ pub fn emit_memory_instructions_test() {
   let mb = wasm.create_module_builder(None)
   wasm.add_type(mb, wasm.Func(None, [], []))
   |> result.map(pair.first)
-  |> result.try(wasm.add_memory(_, 1, None))
-  |> result.try(wasm.add_memory(_, 1, None))
+  |> result.try(wasm.add_memory(_, wasm.Address32, wasm.Limits(1, None)))
+  |> result.try(wasm.add_memory(_, wasm.Address32, wasm.Limits(1, None)))
   |> result.try(wasm.create_function_builder(
     _,
     wasm.FunctionSignature(0, None, None),
@@ -2387,7 +2430,11 @@ pub fn emit_data_and_memory_test() {
     use gb <- result.try(wasm.add_instruction(gb, wasm.I32Const(twelve)))
     use gb <- result.try(wasm.add_instruction(gb, wasm.End))
     use mb <- result.try(wasm.finalize_global(mb, gb))
-    use mb <- result.try(wasm.add_memory(mb, 1, None))
+    use mb <- result.try(wasm.add_memory(
+      mb,
+      wasm.Address32,
+      wasm.Limits(1, None),
+    ))
     use mb <- result.try(wasm.add_passive_data(mb, <<"Hello, WASM!":utf8>>))
     use #(mb, fb) <- result.try(wasm.create_function_builder(
       mb,
@@ -2453,7 +2500,11 @@ pub fn emit_active_memory_init_test() {
     use gb <- result.try(wasm.add_instruction(gb, wasm.I32Const(twelve)))
     use gb <- result.try(wasm.add_instruction(gb, wasm.End))
     use mb <- result.try(wasm.finalize_global(mb, gb))
-    use mb <- result.try(wasm.add_memory(mb, 1, None))
+    use mb <- result.try(wasm.add_memory(
+      mb,
+      wasm.Address32,
+      wasm.Limits(1, None),
+    ))
     use db <- result.try(wasm.create_active_data_builder(
       mb,
       <<"Hello, WASM!":utf8>>,

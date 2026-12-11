@@ -64,9 +64,13 @@ pub fn int64_unsigned(n: Int) -> Result(Int64, String) {
 /// Create an Int64 (interpreting the number as signed).
 ///
 /// Assumes Gleam's Int has at most 64-bit precision.
+/// TODO: this is not true!
 pub fn int64_signed(n: Int) -> Result(Int64, String) {
   Ok(Int64(n))
 }
+
+// TODO: this is *NOT* JavaScript compatible
+pub const int64_u_max = 0xFFFF_FFFF_FFFF_FFFF
 
 pub const int32_u_max = 4_294_967_295
 
@@ -160,7 +164,7 @@ type StackValueType {
 
 pub type BuildType {
   BuildFunction(function_index: Int, type_index: Int, name: Option(String))
-  BuildTable(limits: Limits, ref_type: RefType)
+  BuildTable(address_type: AddressType, limits: Limits, ref_type: RefType)
   BuildGlobal(
     global_index: Int,
     name: Option(String),
@@ -220,9 +224,15 @@ pub type GlobalDefinition {
 }
 
 pub type TableDefinition {
-  TableImport(limits: Limits, ref_type: RefType, from: ImportSource)
-  TableDefault(limits: Limits, ref_type: RefType)
+  TableImport(
+    address_type: AddressType,
+    limits: Limits,
+    ref_type: RefType,
+    from: ImportSource,
+  )
+  TableDefault(address_type: AddressType, limits: Limits, ref_type: RefType)
   TableInitialization(
+    address_type: AddressType,
     limits: Limits,
     ref_type: RefType,
     offset: List(Instruction),
@@ -230,8 +240,8 @@ pub type TableDefinition {
 }
 
 pub type MemoryDefinition {
-  MemoryImport(limits: Limits, from: ImportSource)
-  MemoryDeclaration(limits: Limits)
+  MemoryImport(address_type: AddressType, limits: Limits, from: ImportSource)
+  MemoryDeclaration(address_type: AddressType, limits: Limits)
 }
 
 pub type ElementDefinition {
@@ -271,8 +281,19 @@ pub type ImportSource {
 
 type Import {
   ImportFunction(module: String, name: String, type_index: Int)
-  ImportTable(module: String, name: String, limits: Limits, ref_type: RefType)
-  ImportMemory(module: String, name: String, limits: Limits)
+  ImportTable(
+    module: String,
+    name: String,
+    address_type: AddressType,
+    limits: Limits,
+    ref_type: RefType,
+  )
+  ImportMemory(
+    module: String,
+    name: String,
+    address_type: AddressType,
+    limits: Limits,
+  )
   ImportGlobal(
     module: String,
     name: String,
@@ -288,6 +309,12 @@ pub type Export {
   ExportTable(name: String, table_index: Int)
   ExportMemory(name: String, memory_index: Int)
   ExportTag(name: String, tag_index: Int)
+}
+
+/// Address types - i32 or i64 indices into a table or memory.
+pub type AddressType {
+  Address32
+  Address64
 }
 
 /// Value types are the types that a variable accepts.
@@ -1161,13 +1188,14 @@ pub fn import_tag(
 /// Import a table.
 pub fn import_table(
   mb: ModuleBuilder,
+  address_type: AddressType,
   limits: Limits,
   ref_type: RefType,
   from: ImportSource,
 ) -> Result(ModuleBuilder, String) {
   let value_type = Ref(ref_type)
   use _ <- result.map(ensure_types_are_defined([value_type], mb.next_type_index))
-  let table = TableImport(limits:, ref_type:, from:)
+  let table = TableImport(address_type:, limits:, ref_type:, from:)
   ModuleBuilder(
     ..mb,
     tables: [table, ..mb.tables],
@@ -1178,13 +1206,14 @@ pub fn import_table(
 /// Add a table with default initialization to the `ModuleBuilder`.
 pub fn add_table_default(
   mb: ModuleBuilder,
+  address_type: AddressType,
   limits: Limits,
   heap_type: HeapType,
 ) -> Result(ModuleBuilder, String) {
   let ref_type = Nullable(heap_type)
   let value_type = Ref(ref_type)
   use _ <- result.map(ensure_types_are_defined([value_type], mb.next_type_index))
-  let table = TableDefault(limits:, ref_type:)
+  let table = TableDefault(address_type:, limits:, ref_type:)
   ModuleBuilder(
     ..mb,
     tables: [table, ..mb.tables],
@@ -1195,12 +1224,19 @@ pub fn add_table_default(
 /// Add a table with initialization expression to the `ModuleBuilder`.
 pub fn create_table_builder(
   mb: ModuleBuilder,
+  address_type: AddressType,
   limits: Limits,
   ref_type: RefType,
 ) -> Result(CodeBuilder, String) {
   let value_type = Ref(ref_type)
   use _ <- result.try(ensure_types_are_defined([value_type], mb.next_type_index))
-  create_code_builder(mb, BuildTable(limits:, ref_type:), [], [], [value_type])
+  create_code_builder(
+    mb,
+    BuildTable(address_type:, limits:, ref_type:),
+    [],
+    [],
+    [value_type],
+  )
 }
 
 pub fn finalize_table(
@@ -1208,9 +1244,10 @@ pub fn finalize_table(
   cb: CodeBuilder,
 ) -> Result(ModuleBuilder, String) {
   case cb.builds, cb.label_stack {
-    BuildTable(limits:, ref_type:), [] -> {
+    BuildTable(address_type:, limits:, ref_type:), [] -> {
       let offset = list.reverse(cb.code)
-      let table = TableInitialization(limits:, ref_type:, offset:)
+      let table =
+        TableInitialization(address_type:, limits:, ref_type:, offset:)
       Ok(
         ModuleBuilder(
           ..mb,
@@ -1866,30 +1903,53 @@ pub fn add_instruction(
       |> result.try(fn(t) { pop_push_known(fb, [t], []) })
     TableGet(table_index) ->
       get_table(fb, table_index)
-      |> result.try(fn(t) { pop_push_known(fb, [I32], [Ref(t.ref_type)]) })
+      |> result.try(fn(t) {
+        pop_push_known(fb, [address_to_value_type(t.address_type)], [
+          Ref(t.ref_type),
+        ])
+      })
     TableSet(table_index) ->
       get_table(fb, table_index)
-      |> result.try(fn(t) { pop_push_known(fb, [Ref(t.ref_type), I32], []) })
+      |> result.try(fn(t) {
+        pop_push_known(
+          fb,
+          [Ref(t.ref_type), address_to_value_type(t.address_type)],
+          [],
+        )
+      })
     TableSize(table_index) ->
       get_table(fb, table_index)
-      |> result.try(fn(_) { pop_push_known(fb, [], [I32]) })
+      |> result.try(fn(t) {
+        pop_push_known(fb, [], [address_to_value_type(t.address_type)])
+      })
     TableGrow(table_index) ->
       get_table(fb, table_index)
-      |> result.try(fn(t) { pop_push_known(fb, [Ref(t.ref_type), I32], [I32]) })
+      |> result.try(fn(t) {
+        let at = address_to_value_type(t.address_type)
+        pop_push_known(fb, [Ref(t.ref_type), at], [at])
+      })
     TableFill(table_index) ->
       get_table(fb, table_index)
       |> result.try(fn(t) {
-        pop_push_known(fb, [I32, Ref(t.ref_type), I32], [])
+        let at = address_to_value_type(t.address_type)
+        pop_push_known(fb, [at, Ref(t.ref_type), at], [])
       })
     TableCopy(table_index, source_table_index) -> {
       use dst <- result.try(get_table(fb, table_index))
+      let at1 = address_to_value_type(dst.address_type)
       use src <- result.try(get_table(fb, source_table_index))
+      let at2 = address_to_value_type(src.address_type)
+      let at =
+        address_to_value_type(address_type_min(
+          dst.address_type,
+          src.address_type,
+        ))
       use _ <- result.try(match_ref_types(
         fb.module_builder,
         src.ref_type,
         dst.ref_type,
       ))
-      pop_push_known(fb, [I32, I32, I32], [])
+      pop_push_known(fb, [at, at2, at1], [])
     }
     TableInit(table_index, element_index) -> {
       use dst <- result.try(get_table(fb, table_index))
@@ -1906,94 +1966,104 @@ pub fn add_instruction(
       |> result.map(fn(_) { fb })
     I32Load(memory_index, offset, align) ->
       validate_memargs(fb, memory_index, 32, offset, align)
-      |> result.try(pop_push_known(_, [I32], [I32]))
+      |> result.try(fn(at) { pop_push_known(fb, [at], [I32]) })
     I64Load(memory_index, offset, align) ->
       validate_memargs(fb, memory_index, 64, offset, align)
-      |> result.try(pop_push_known(_, [I32], [I64]))
+      |> result.try(fn(at) { pop_push_known(fb, [at], [I64]) })
     F32Load(memory_index, offset, align) ->
       validate_memargs(fb, memory_index, 32, offset, align)
-      |> result.try(pop_push_known(_, [I32], [F32]))
+      |> result.try(fn(at) { pop_push_known(fb, [at], [F32]) })
     F64Load(memory_index, offset, align) ->
       validate_memargs(fb, memory_index, 64, offset, align)
-      |> result.try(pop_push_known(_, [I32], [F64]))
+      |> result.try(fn(at) { pop_push_known(fb, [at], [F64]) })
     I32Load8S(memory_index, offset, align) ->
       validate_memargs(fb, memory_index, 8, offset, align)
-      |> result.try(pop_push_known(_, [I32], [I32]))
+      |> result.try(fn(at) { pop_push_known(fb, [at], [I32]) })
     I32Load8U(memory_index, offset, align) ->
       validate_memargs(fb, memory_index, 8, offset, align)
-      |> result.try(pop_push_known(_, [I32], [I32]))
+      |> result.try(fn(at) { pop_push_known(fb, [at], [I32]) })
     I32Load16S(memory_index, offset, align) ->
       validate_memargs(fb, memory_index, 16, offset, align)
-      |> result.try(pop_push_known(_, [I32], [I32]))
+      |> result.try(fn(at) { pop_push_known(fb, [at], [I32]) })
     I32Load16U(memory_index, offset, align) ->
       validate_memargs(fb, memory_index, 16, offset, align)
-      |> result.try(pop_push_known(_, [I32], [I32]))
-    I64Load8S(offset, memory_index, align) ->
+      |> result.try(fn(at) { pop_push_known(fb, [at], [I32]) })
+    I64Load8S(memory_index, offset, align) ->
       validate_memargs(fb, memory_index, 8, offset, align)
-      |> result.try(pop_push_known(_, [I32], [I32]))
+      |> result.try(fn(at) { pop_push_known(fb, [at], [I64]) })
     I64Load8U(memory_index, offset, align) ->
       validate_memargs(fb, memory_index, 8, offset, align)
-      |> result.try(pop_push_known(_, [I32], [I32]))
+      |> result.try(fn(at) { pop_push_known(fb, [at], [I64]) })
     I64Load16S(memory_index, offset, align) ->
       validate_memargs(fb, memory_index, 16, offset, align)
-      |> result.try(pop_push_known(_, [I32], [I32]))
+      |> result.try(fn(at) { pop_push_known(fb, [at], [I64]) })
     I64Load16U(memory_index, offset, align) ->
       validate_memargs(fb, memory_index, 16, offset, align)
-      |> result.try(pop_push_known(_, [I32], [I32]))
+      |> result.try(fn(at) { pop_push_known(fb, [at], [I64]) })
     I64Load32S(memory_index, offset, align) ->
       validate_memargs(fb, memory_index, 32, offset, align)
-      |> result.try(pop_push_known(_, [I32], [I32]))
+      |> result.try(fn(at) { pop_push_known(fb, [at], [I64]) })
     I64Load32U(memory_index, offset, align) ->
       validate_memargs(fb, memory_index, 32, offset, align)
-      |> result.try(pop_push_known(_, [I32], [I32]))
+      |> result.try(fn(at) { pop_push_known(fb, [at], [I64]) })
     I32Store(memory_index, offset, align) ->
       validate_memargs(fb, memory_index, 32, offset, align)
-      |> result.try(pop_push_known(_, [I32, I32], []))
+      |> result.try(fn(at) { pop_push_known(fb, [I32, at], []) })
     I64Store(memory_index, offset, align) ->
       validate_memargs(fb, memory_index, 64, offset, align)
-      |> result.try(pop_push_known(_, [I32, I64], []))
+      |> result.try(fn(at) { pop_push_known(fb, [I64, at], []) })
     F32Store(memory_index, offset, align) ->
       validate_memargs(fb, memory_index, 32, offset, align)
-      |> result.try(pop_push_known(_, [I32, F32], []))
+      |> result.try(fn(at) { pop_push_known(fb, [F32, at], []) })
     F64Store(memory_index, offset, align) ->
       validate_memargs(fb, memory_index, 64, offset, align)
-      |> result.try(pop_push_known(_, [I32, F64], []))
+      |> result.try(fn(at) { pop_push_known(fb, [F64, at], []) })
     I32Store8(memory_index, offset, align) ->
       validate_memargs(fb, memory_index, 8, offset, align)
-      |> result.try(pop_push_known(_, [I32, I32], []))
+      |> result.try(fn(at) { pop_push_known(fb, [I32, at], []) })
     I32Store16(memory_index, offset, align) ->
       validate_memargs(fb, memory_index, 16, offset, align)
-      |> result.try(pop_push_known(_, [I32, I32], []))
+      |> result.try(fn(at) { pop_push_known(fb, [I32, at], []) })
     I64Store8(memory_index, offset, align) ->
       validate_memargs(fb, memory_index, 8, offset, align)
-      |> result.try(pop_push_known(_, [I32, I64], []))
+      |> result.try(fn(at) { pop_push_known(fb, [I64, at], []) })
     I64Store16(memory_index, offset, align) ->
       validate_memargs(fb, memory_index, 16, offset, align)
-      |> result.try(pop_push_known(_, [I32, I64], []))
+      |> result.try(fn(at) { pop_push_known(fb, [I64, at], []) })
     I64Store32(memory_index, offset, align) ->
       validate_memargs(fb, memory_index, 32, offset, align)
-      |> result.try(pop_push_known(_, [I32, I64], []))
+      |> result.try(fn(at) { pop_push_known(fb, [I64, at], []) })
     MemorySize(memory_index) -> {
-      use _mem <- result.map(get_memory(fb, memory_index))
-      push_one(fb, Known(I32))
+      use mem <- result.map(get_memory(fb, memory_index))
+      push_one(fb, Known(address_to_value_type(mem.address_type)))
     }
     MemoryGrow(memory_index) -> {
-      use _mem <- result.try(get_memory(fb, memory_index))
-      pop_push_known(fb, [I32], [I32])
+      use mem <- result.try(get_memory(fb, memory_index))
+      let at = address_to_value_type(mem.address_type)
+      pop_push_known(fb, [at], [at])
     }
     MemoryFill(memory_index) -> {
-      use _mem <- result.try(get_memory(fb, memory_index))
-      pop_push_known(fb, [I32, I32, I32], [])
+      use mem <- result.try(get_memory(fb, memory_index))
+      let at = address_to_value_type(mem.address_type)
+      pop_push_known(fb, [at, I32, at], [])
     }
     MemoryCopy(memory_index, source_memory_index) -> {
-      use _mem <- result.try(get_memory(fb, memory_index))
-      use _mem <- result.try(get_memory(fb, source_memory_index))
-      pop_push_known(fb, [I32, I32, I32], [])
+      use mem1 <- result.try(get_memory(fb, memory_index))
+      use mem2 <- result.try(get_memory(fb, source_memory_index))
+      let at1 = address_to_value_type(mem1.address_type)
+      let at2 = address_to_value_type(mem2.address_type)
+      let at =
+        address_to_value_type(address_type_min(
+          mem1.address_type,
+          mem2.address_type,
+        ))
+      pop_push_known(fb, [at, at2, at1], [])
     }
     MemoryInit(memory_index:, data_index:) -> {
-      use _mem <- result.try(get_memory(fb, memory_index))
+      use mem <- result.try(get_memory(fb, memory_index))
       use _data <- result.try(get_data(fb, data_index))
-      pop_push_known(fb, [I32, I32, I32], [])
+      let at = address_to_value_type(mem.address_type)
+      pop_push_known(fb, [I32, I32, at], [])
     }
     DataDrop(data_index) -> get_data(fb, data_index) |> result.replace(fb)
     I32Const(_) -> pop_push_known(fb, [], [I32])
@@ -2091,6 +2161,13 @@ pub fn add_instruction(
     F64ReinterpretI64 -> pop_push_known(fb, [F64], [I64])
   }
   |> result.map(fn(fb) { CodeBuilder(..fb, code: [instr, ..fb.code]) })
+}
+
+fn address_type_min(at1: AddressType, at2: AddressType) -> AddressType {
+  case at1, at2 {
+    Address64, Address64 -> Address64
+    _, _ -> Address32
+  }
 }
 
 /// Whether ft1 matches ft2. This is *not* symmetric.
@@ -2312,16 +2389,23 @@ fn validate_memargs(
   bit_width: Int,
   offset: Int,
   align: Int,
-) -> Result(CodeBuilder, String) {
-  use _mem <- result.try(get_memory(fb, memory_index))
-  // TODO: account for address_type
-  case
-    int.bitwise_shift_left(1, align) <= bit_width / 8,
-    offset <= int32_u_max
-  {
+) -> Result(ValueType, String) {
+  use mem <- result.try(get_memory(fb, memory_index))
+  let #(ret, max, max_name) = case mem.address_type {
+    Address32 -> #(I32, int32_u_max, "int32_u_max")
+    Address64 -> #(I64, int64_u_max, "int64_u_max")
+  }
+  case int.bitwise_shift_left(1, align) <= bit_width / 8, offset <= max {
     False, _ -> Error("2^{align} may not exceed {bit_width}/8")
-    _, False -> Error("offset may not exceed int32_u_max")
-    _, _ -> Ok(fb)
+    _, False -> Error("offset may not exceed " <> max_name)
+    _, _ -> Ok(ret)
+  }
+}
+
+fn address_to_value_type(at: AddressType) -> ValueType {
+  case at {
+    Address32 -> I32
+    Address64 -> I64
   }
 }
 
@@ -2835,20 +2919,20 @@ pub fn set_start_function(
 /// Add a memory with given limits (in units of page size).
 pub fn add_memory(
   mb: ModuleBuilder,
-  min: Int,
-  max: Option(Int),
+  address_type: AddressType,
+  limits: Limits,
 ) -> Result(ModuleBuilder, String) {
-  add_memory_do(mb, MemoryDeclaration(Limits(min, max)))
+  add_memory_do(mb, MemoryDeclaration(address_type:, limits:))
 }
 
 /// Import a memory with given limits (in units of page size) from the given source.
 pub fn import_memory(
   mb: ModuleBuilder,
-  min: Int,
-  max: Option(Int),
+  address_type: AddressType,
+  limits: Limits,
   from: ImportSource,
 ) -> Result(ModuleBuilder, String) {
-  add_memory_do(mb, MemoryImport(Limits(min, max), from))
+  add_memory_do(mb, MemoryImport(address_type:, limits:, from:))
 }
 
 fn add_memory_do(
@@ -2944,7 +3028,7 @@ pub fn create_active_element_offset_builder_for_element_builder(
     BuildActiveElementOffsetExpr(ref_type, table_index),
     [],
     [],
-    [I32],
+    [address_to_value_type(table.address_type)],
   )
 }
 
@@ -2987,7 +3071,7 @@ pub fn create_active_element_offset_builder_by_indices(
     BuildActiveElementOffsetIdx(func_indices, table_index),
     [],
     [],
-    [I32],
+    [address_to_value_type(table.address_type)],
   )
 }
 
@@ -3083,8 +3167,9 @@ pub fn create_active_data_builder(
   memory_index: Int,
 ) -> Result(CodeBuilder, String) {
   use _ <- result.try(ensure_data_is_bytes(init))
+  use mem <- result.try(get_memory_by_index(mb, memory_index))
   create_code_builder(mb, BuildActiveDataOffset(init:, memory_index:), [], [], [
-    I32,
+    address_to_value_type(mem.address_type),
   ])
 }
 
@@ -3175,8 +3260,14 @@ pub fn emit_module(
     list.reverse(mb.tables)
     |> list.filter_map(fn(table) {
       case table {
-        TableImport(limits:, ref_type:, from:) ->
-          Ok(ImportTable(from.module, from.name, limits:, ref_type:))
+        TableImport(address_type:, limits:, ref_type:, from:) ->
+          Ok(ImportTable(
+            from.module,
+            from.name,
+            address_type:,
+            limits:,
+            ref_type:,
+          ))
         _ -> Error(Nil)
       }
     })
@@ -3184,8 +3275,8 @@ pub fn emit_module(
     list.reverse(mb.memories)
     |> list.filter_map(fn(memory) {
       case memory {
-        MemoryImport(limits:, from:) ->
-          Ok(ImportMemory(from.module, from.name, limits:))
+        MemoryImport(address_type:, limits:, from:) ->
+          Ok(ImportMemory(from.module, from.name, address_type:, limits:))
         _ -> Error(Nil)
       }
     })
@@ -3243,7 +3334,8 @@ pub fn emit_module(
   let tables =
     list.reverse(mb.tables)
     |> list.filter_map(fn(table) {
-      let type_encoding = encode_table_type(table.limits, table.ref_type)
+      let type_encoding =
+        encode_table_type(table.address_type, table.limits, table.ref_type)
       case table {
         TableImport(..) -> Error(Nil)
         TableDefault(..) -> Ok(type_encoding)
@@ -3267,7 +3359,8 @@ pub fn emit_module(
     list.reverse(mb.memories)
     |> list.filter_map(fn(memory) {
       case memory {
-        MemoryDeclaration(limits:) -> Ok(encode_limits(limits))
+        MemoryDeclaration(address_type:, limits:) ->
+          Ok(encode_limits(address_type, limits))
         _ -> Error(Nil)
       }
     })
@@ -3559,15 +3652,15 @@ fn encode_import(i: Import) -> BytesTree {
           prefix: code_transport_function,
           to: bt(leb128_encode_unsigned(type_index)),
         )
-      ImportTable(limits:, ref_type:, ..) ->
+      ImportTable(address_type:, limits:, ref_type:, ..) ->
         bytes_tree.prepend(
           prefix: code_transport_table,
-          to: encode_table_type(limits, ref_type),
+          to: encode_table_type(address_type, limits, ref_type),
         )
-      ImportMemory(limits:, ..) ->
+      ImportMemory(address_type:, limits:, ..) ->
         bytes_tree.prepend(
           prefix: code_transport_memory,
-          to: encode_limits(limits),
+          to: encode_limits(address_type, limits),
         )
       ImportGlobal(mutable:, value_type:, ..) ->
         bytes_tree.append(
@@ -3586,10 +3679,14 @@ fn encode_import(i: Import) -> BytesTree {
   |> bytes_tree.concat
 }
 
-fn encode_table_type(limits: Limits, ref_type: RefType) -> BytesTree {
+fn encode_table_type(
+  address_type: AddressType,
+  limits: Limits,
+  ref_type: RefType,
+) -> BytesTree {
   bytes_tree.concat([
     encode_ref_type(ref_type),
-    encode_limits(limits),
+    encode_limits(address_type, limits),
   ])
 }
 
@@ -3610,11 +3707,20 @@ fn encode_global(
   |> bytes_tree.concat
 }
 
-fn encode_limits(limits: Limits) -> BytesTree {
+fn encode_limits(address_type: AddressType, limits: Limits) -> BytesTree {
   case limits.max {
-    None -> [<<0x00>>, leb128_encode_unsigned(limits.min)]
+    None -> [
+      case address_type {
+        Address32 -> <<0x00>>
+        Address64 -> <<0x04>>
+      },
+      leb128_encode_unsigned(limits.min),
+    ]
     Some(max) -> [
-      <<0x01>>,
+      case address_type {
+        Address32 -> <<0x01>>
+        Address64 -> <<0x05>>
+      },
       leb128_encode_unsigned(limits.min),
       leb128_encode_unsigned(max),
     ]
