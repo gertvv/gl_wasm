@@ -388,6 +388,43 @@ pub fn multiple_result_test() {
     ])
 }
 
+pub fn block_multiple_result_test() {
+  let assert Ok(zero) = wasm.int32_signed(0)
+  let assert Ok(one) = wasm.int64_signed(1)
+  let assert Ok(#(_mb, _fb)) =
+    simple_func([], [wasm.I32, wasm.I64], [
+      wasm.Block(wasm.BlockTypeUse(0)),
+      wasm.I32Const(zero),
+      wasm.I64Const(one),
+      wasm.End,
+      wasm.End,
+    ])
+}
+
+pub fn multiple_result_return_test() {
+  let assert Ok(zero) = wasm.int32_signed(0)
+  let assert Ok(one) = wasm.int64_signed(1)
+  let assert Ok(#(_mb, _fb)) =
+    simple_func([], [wasm.I32, wasm.I64], [
+      wasm.I32Const(zero),
+      wasm.I64Const(one),
+      wasm.Return,
+      wasm.End,
+    ])
+}
+
+pub fn multiple_result_branch_test() {
+  let assert Ok(zero) = wasm.int32_signed(0)
+  let assert Ok(one) = wasm.int64_signed(1)
+  let assert Ok(#(_mb, _fb)) =
+    simple_func([], [wasm.I32, wasm.I64], [
+      wasm.I32Const(zero),
+      wasm.I64Const(one),
+      wasm.Branch(0),
+      wasm.End,
+    ])
+}
+
 pub fn add_local_test() {
   let assert Ok(#(_mb, fb)) =
     simple_func([wasm.I64], [wasm.I64], [wasm.LocalGet(0)])

@@ -686,6 +686,7 @@ pub type Instruction {
 pub type BlockType {
   BlockEmpty
   BlockValue(ValueType)
+  BlockTypeUse(type_index: Int)
 }
 
 // --------------------------------------------------------------------------- 
@@ -1425,10 +1426,11 @@ pub fn add_instruction(
     Unreachable -> unreachable(fb)
     Nop -> Ok(fb)
     Block(block_type) | Loop(block_type) | If(block_type) -> {
-      let result = case block_type {
-        BlockEmpty -> []
-        BlockValue(v) -> [v]
-      }
+      use #(params, result) <- result.try(case block_type {
+        BlockEmpty -> Ok(#([], []))
+        BlockValue(v) -> Ok(#([], [v]))
+        BlockTypeUse(type_idx) -> expect_func(fb, type_idx)
+      })
       use #(fb, label_kind) <- result.map(case instr {
         Block(_) -> Ok(#(fb, LabelBlock))
         Loop(_) -> Ok(#(fb, LabelLoop))
@@ -1441,7 +1443,7 @@ pub fn add_instruction(
         Label(
           label_kind,
           list.length(fb.value_stack),
-          [],
+          list.map(params, Known),
           list.map(result, Known),
           False,
         ),
@@ -1538,7 +1540,10 @@ pub fn add_instruction(
     Return -> {
       use branch_to <- result.try(bottom_label(fb))
       // the outer label cannot be a loop, so branch_to.result is safe
-      use #(fb, _popped) <- result.try(pop_many(fb, branch_to.result))
+      use #(fb, _popped) <- result.try(pop_many(
+        fb,
+        list.reverse(branch_to.result),
+      ))
       unreachable(fb)
     }
     Call(index)
@@ -1588,7 +1593,10 @@ pub fn add_instruction(
           True -> {
             use branch_to <- result.try(bottom_label(fb))
             // the outer label cannot be a loop, so aaaaaaaaaaresult is safe
-            use #(fb, _popped) <- result.try(pop_many(fb, branch_to.result))
+            use #(fb, _popped) <- result.try(pop_many(
+              fb,
+              list.reverse(branch_to.result),
+            ))
             unreachable(fb)
           }
           False -> Ok(fb)
@@ -2340,7 +2348,7 @@ fn label_types(
   use label <- result.map(label_by_index(fb, label_index))
   case label.kind {
     LabelLoop -> label.params
-    _ -> label.result
+    _ -> list.reverse(label.result)
   }
 }
 
@@ -2463,7 +2471,7 @@ fn push_one(fb, val) {
 }
 
 fn push_many(fb, vals) {
-  CodeBuilder(..fb, value_stack: list.append(vals, fb.value_stack))
+  CodeBuilder(..fb, value_stack: list.fold(vals, fb.value_stack, list.prepend))
 }
 
 fn pop_push_known(
@@ -4541,6 +4549,7 @@ fn encode_block_type(t: BlockType) -> BytesTree {
   case t {
     BlockEmpty -> bt(code_type_empty)
     BlockValue(vt) -> encode_value_type(vt)
+    BlockTypeUse(idx) -> bt(gleb128.encode_signed(idx))
   }
 }
 
@@ -4703,6 +4712,8 @@ fn instr_block(name, block_type: BlockType) {
     BlockEmpty -> name
     BlockValue(value_type) ->
       name <> " (result " <> value_type_to_string(value_type) <> ")"
+    BlockTypeUse(type_index) ->
+      name <> " (type " <> int.to_string(type_index) <> ")"
   }
 }
 

@@ -44,7 +44,7 @@ Create binary WebAssembly modules in Gleam.
 
 All instructions, values, types, and module sections are supported unless listed below.
 
-- [ ] i64 address type
+- [x] i64 address type
 - [ ] SIMD
 
 ## Usage
