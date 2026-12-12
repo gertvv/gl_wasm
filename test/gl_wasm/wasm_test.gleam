@@ -425,6 +425,44 @@ pub fn multiple_result_branch_test() {
     ])
 }
 
+pub fn block_result_select_test() {
+  let assert Ok(zero) = wasm.int32_signed(0)
+  let assert Ok(#(_mb, _fb)) =
+    simple_func([], [wasm.I32], [
+      wasm.Block(wasm.BlockValue(wasm.I32)),
+      wasm.I32Const(zero),
+      wasm.End,
+      wasm.I32Const(zero),
+      wasm.I32Const(zero),
+      wasm.Select([]),
+      wasm.End,
+    ])
+}
+
+pub fn block_param_test() {
+  let assert Ok(zero) = wasm.int32_signed(0)
+  let assert Ok(#(_mb, _fb)) =
+    simple_func([wasm.I32], [wasm.I32], [
+      wasm.I32Const(zero),
+      wasm.Block(wasm.BlockTypeUse(0)),
+      wasm.I32Const(zero),
+      wasm.I32Add,
+      wasm.End,
+      wasm.End,
+    ])
+}
+
+pub fn block_multi_param_test() {
+  let assert Ok(#(_mb, _fb)) =
+    simple_func([wasm.I32, wasm.I64], [wasm.I32, wasm.I64], [
+      wasm.LocalGet(0),
+      wasm.LocalGet(1),
+      wasm.Block(wasm.BlockTypeUse(0)),
+      wasm.End,
+      wasm.End,
+    ])
+}
+
 pub fn add_local_test() {
   let assert Ok(#(_mb, fb)) =
     simple_func([wasm.I64], [wasm.I64], [wasm.LocalGet(0)])

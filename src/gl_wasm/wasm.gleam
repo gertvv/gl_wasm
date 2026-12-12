@@ -1431,7 +1431,7 @@ pub fn add_instruction(
         BlockValue(v) -> Ok(#([], [v]))
         BlockTypeUse(type_idx) -> expect_func(fb, type_idx)
       })
-      use #(fb, label_kind) <- result.map(case instr {
+      use #(fb, label_kind) <- result.try(case instr {
         Block(_) -> Ok(#(fb, LabelBlock))
         Loop(_) -> Ok(#(fb, LabelLoop))
         _ -> {
@@ -1439,16 +1439,19 @@ pub fn add_instruction(
           #(fb, LabelIf)
         }
       })
+      let params = list.map(params, Known)
+      use #(fb, _) <- result.map(pop_many(fb, list.reverse(params)))
       CodeBuilder(..fb, label_stack: [
         Label(
           label_kind,
           list.length(fb.value_stack),
-          list.map(params, Known),
+          params,
           list.map(result, Known),
           False,
         ),
         ..fb.label_stack
       ])
+      |> push_many(params)
     }
     Else -> {
       use new_label <- result.try(case top_label {
@@ -1637,7 +1640,7 @@ pub fn add_instruction(
         [Known(a), Known(b), Known(I32)]
           if a == b
           && { a == I32 || a == I64 || a == F32 || a == F64 || a == V128 }
-        -> pop_push_known(fb, [I32, a, a], [a])
+        -> Ok(push_one(fb, Known(a)))
         _ -> Error("Expected [t t i32] on the stack")
       }
     }
