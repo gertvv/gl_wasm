@@ -181,7 +181,7 @@ pub fn local_set_test() {
   |> should.be_ok
 }
 
-pub fn break_test() {
+pub fn branch_test() {
   let code = [
     wasm.Block(wasm.BlockValue(wasm.I64)),
     wasm.Block(wasm.BlockEmpty),
@@ -197,7 +197,7 @@ pub fn break_test() {
   |> should.equal(Ok(wasm.FunctionImplementation(0, None, [], [], code)))
 }
 
-pub fn break_if_test() {
+pub fn branch_if_test() {
   let code = [
     wasm.Block(wasm.BlockValue(wasm.I64)),
     wasm.Block(wasm.BlockEmpty),
@@ -375,6 +375,17 @@ pub fn unexpected_type_after_unreachable_test() {
   simple_func([], [], code)
   |> result.try(simple_finalize)
   |> should.equal(Error("Expected i32 at height 0 but got i64"))
+}
+
+pub fn multiple_result_test() {
+  let assert Ok(zero) = wasm.int32_signed(0)
+  let assert Ok(one) = wasm.int64_signed(1)
+  let assert Ok(#(_mb, _fb)) =
+    simple_func([], [wasm.I32, wasm.I64], [
+      wasm.I32Const(zero),
+      wasm.I64Const(one),
+      wasm.End,
+    ])
 }
 
 pub fn add_local_test() {

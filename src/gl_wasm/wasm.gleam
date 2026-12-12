@@ -969,6 +969,16 @@ fn expect_func(
   }
 }
 
+/// Update a CodeBuilder with a newer instance of the `ModuleBuilder`.
+/// For example, this can be used to register elements created later.
+pub fn update_code_builder(
+  cb: CodeBuilder,
+  mb: ModuleBuilder,
+) -> Result(CodeBuilder, String) {
+  // TODO: sanity checks
+  Ok(CodeBuilder(..cb, module_builder: mb))
+}
+
 /// Register a function placeholder with the `ModuleBuilder` and create a
 /// CodeBuilder for it.
 ///
@@ -981,16 +991,6 @@ pub fn create_function_builder(
   use #(mb, builders) <- result.map(create_function_builders(mb, [signature]))
   let assert [fb] = builders
   #(mb, fb)
-}
-
-/// Update a CodeBuilder with a newer instance of the `ModuleBuilder`.
-/// For example, this can be used to register elements created later.
-pub fn update_code_builder(
-  cb: CodeBuilder,
-  mb: ModuleBuilder,
-) -> Result(CodeBuilder, String) {
-  // TODO: sanity checks
-  Ok(CodeBuilder(..cb, module_builder: mb))
 }
 
 /// Register function placeholders for a group of potentially mutually
@@ -1579,7 +1579,7 @@ pub fn add_instruction(
         let to_pop = case kind {
           DirectKind -> list.reverse(params)
           IndirectKind(_) -> [I32, ..list.reverse(params)]
-          RefKind -> [Ref(NonNull(HeapType(index))), ..list.reverse(params)]
+          RefKind -> [Ref(Nullable(HeapType(index))), ..list.reverse(params)]
         }
         pop_push_known(fb, to_pop, result)
       })
@@ -2486,7 +2486,7 @@ fn pop_push(
 fn pop_label(fb: CodeBuilder) -> Result(CodeBuilder, String) {
   case fb.label_stack {
     [label, ..rest] -> {
-      use #(fb, _popped) <- result.try(pop_many(fb, label.result))
+      use #(fb, _popped) <- result.try(pop_many(fb, list.reverse(label.result)))
       case list.length(fb.value_stack) == label.stack_limit {
         True -> Ok(CodeBuilder(..fb, label_stack: rest))
         False -> Error("Too many values on the stack")
@@ -4217,8 +4217,8 @@ fn encode_instruction(instr: Instruction) -> BytesTree {
     TableInit(table_index, element_index) -> {
       bytes_tree.concat_bit_arrays([
         code_instr_table_init,
-        leb128_encode_unsigned(table_index),
         leb128_encode_unsigned(element_index),
+        leb128_encode_unsigned(table_index),
       ])
     }
     ElemDrop(element_index) -> {
