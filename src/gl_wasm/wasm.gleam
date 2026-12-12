@@ -983,6 +983,16 @@ pub fn create_function_builder(
   #(mb, fb)
 }
 
+/// Update a CodeBuilder with a newer instance of the `ModuleBuilder`.
+/// For example, this can be used to register elements created later.
+pub fn update_code_builder(
+  cb: CodeBuilder,
+  mb: ModuleBuilder,
+) -> Result(CodeBuilder, String) {
+  // TODO: sanity checks
+  Ok(CodeBuilder(..cb, module_builder: mb))
+}
+
 /// Register function placeholders for a group of potentially mutually
 /// recursive functions in the `ModuleBuilder` and create a `CodeBuilder` for
 /// each.
@@ -1953,13 +1963,14 @@ pub fn add_instruction(
     }
     TableInit(table_index, element_index) -> {
       use dst <- result.try(get_table(fb, table_index))
+      let at = address_to_value_type(dst.address_type)
       use src <- result.try(get_element(fb, element_index))
       use _ <- result.try(match_ref_types(
         fb.module_builder,
         src.ref_type,
         dst.ref_type,
       ))
-      pop_push_known(fb, [I32, I32], [])
+      pop_push_known(fb, [I32, I32, at], [])
     }
     ElemDrop(element_index) ->
       get_element(fb, element_index)
