@@ -1876,7 +1876,7 @@ pub fn add_instruction(
       use _ <- result.try(get_data(fb, data_index))
       pop_push_known(
         fb,
-        [I32, I32, I32, Ref(NonNull(HeapType(type_index)))],
+        [I32, I32, I32, Ref(Nullable(HeapType(type_index)))],
         [],
       )
     }
@@ -2180,7 +2180,7 @@ pub fn add_instruction(
     I32ReinterpretF32 -> pop_push_known(fb, [F32], [I32])
     I64ReinterpretF64 -> pop_push_known(fb, [F64], [I64])
     F32ReinterpretI32 -> pop_push_known(fb, [I32], [F32])
-    F64ReinterpretI64 -> pop_push_known(fb, [F64], [I64])
+    F64ReinterpretI64 -> pop_push_known(fb, [I64], [F64])
   }
   |> result.map(fn(fb) { CodeBuilder(..fb, code: [instr, ..fb.code]) })
 }
