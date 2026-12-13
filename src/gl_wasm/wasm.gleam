@@ -5567,13 +5567,13 @@ const code_instr_i64_or = <<0x84>>
 
 const code_instr_i64_xor = <<0x85>>
 
-const code_instr_i64_sh_l = <<0x85>>
+const code_instr_i64_sh_l = <<0x86>>
 
-const code_instr_i64_sh_r_s = <<0x86>>
+const code_instr_i64_sh_r_s = <<0x87>>
 
-const code_instr_i64_sh_r_u = <<0x87>>
+const code_instr_i64_sh_r_u = <<0x88>>
 
-const code_instr_i64_rot_l = <<0x88>>
+const code_instr_i64_rot_l = <<0x89>>
 
 const code_instr_i64_rot_r = <<0x8a>>
 
@@ -5683,15 +5683,15 @@ const code_instr_f32_reinterpret_i32 = <<0xbe>>
 
 const code_instr_f64_reinterpret_i64 = <<0xbf>>
 
-const code_instr_i32_extend8_s = <<0xC0>>
+const code_instr_i32_extend8_s = <<0xc0>>
 
-const code_instr_i32_extend16_s = <<0xC1>>
+const code_instr_i32_extend16_s = <<0xc1>>
 
-const code_instr_i64_extend8_s = <<0xC2>>
+const code_instr_i64_extend8_s = <<0xc2>>
 
-const code_instr_i64_extend16_s = <<0xC3>>
+const code_instr_i64_extend16_s = <<0xc3>>
 
-const code_instr_i64_extend32_s = <<0xC4>>
+const code_instr_i64_extend32_s = <<0xc4>>
 
 const code_instr_i32_trunc_sat_f32_s = <<0xfc, 0>>
 
