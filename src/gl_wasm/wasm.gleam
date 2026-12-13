@@ -2152,7 +2152,7 @@ pub fn add_instruction(
     | I32RotR -> pop_push_known(fb, [I32, I32], [I32])
     I64CntLZ | I64CntTZ | I64PopCnt -> pop_push_known(fb, [I64], [I64])
     I64Extend8S | I64Extend16S | I64Extend32S ->
-      pop_push_known(fb, [I32], [I32])
+      pop_push_known(fb, [I64], [I64])
     I64Add
     | I64Sub
     | I64Mul
