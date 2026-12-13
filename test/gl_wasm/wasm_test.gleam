@@ -463,6 +463,20 @@ pub fn block_multi_param_test() {
     ])
 }
 
+pub fn branch_and_select_test() {
+  let assert Ok(zero) = wasm.int32_signed(0)
+  let assert Ok(#(_mb, _fb)) =
+    simple_func([wasm.I32, wasm.I32], [wasm.I32], [
+      wasm.Block(wasm.BlockValue(wasm.I32)),
+      wasm.I32Const(zero),
+      wasm.Branch(0),
+      wasm.LocalGet(0),
+      wasm.LocalGet(1),
+      wasm.Select([]),
+      wasm.End,
+    ])
+}
+
 pub fn add_local_test() {
   let assert Ok(#(_mb, fb)) =
     simple_func([wasm.I64], [wasm.I64], [wasm.LocalGet(0)])
@@ -488,7 +502,7 @@ pub fn add_global_non_const_expr_test() {
     wasm.create_global_builder(mb, None, wasm.Mutable, wasm.I64)
   let assert Ok(gb) = wasm.add_instruction(gb, i64_const(12))
   let assert Ok(gb) = wasm.add_instruction(gb, i64_const(12))
-  wasm.add_instruction(gb, wasm.I64Add)
+  wasm.add_instruction(gb, wasm.I64DivU)
   |> should.equal(Error("Only constant expressions are allowed in initializers"))
 }
 
@@ -1119,7 +1133,12 @@ pub fn elem_func_test() {
     wasm.import_function(mb, 0, None, wasm.ImportSource("mod", "f4"))
   // By function indices
   let assert Ok(ob) =
-    wasm.create_active_element_offset_builder_by_indices(mb, 0, [3, 1, 4, 1])
+    wasm.create_active_element_offset_builder_by_indices(
+      mb,
+      wasm.NonNull(wasm.HeapFunc),
+      0,
+      [3, 1, 4, 1],
+    )
   let assert Ok(ob) =
     list.try_fold([wasm.I32Const(two), wasm.End], ob, wasm.add_instruction)
   let assert Ok(mb) = wasm.finalize_active_element_offset_by_indices(mb, ob)
@@ -1139,6 +1158,28 @@ pub fn elem_func_test() {
     list.try_fold([wasm.RefFunc(0), wasm.End], ib, wasm.add_instruction)
   let assert Ok(eb) = wasm.finalize_element_initializer(eb, ib)
   let assert Ok(_mb) = wasm.finalize_element(mb, eb)
+}
+
+pub fn table_elem_by_indices_test() {
+  let assert Ok(zero) = wasm.int32_unsigned(2)
+  let mb = wasm.create_module_builder(None)
+  let assert Ok(#(mb, 0)) = wasm.add_type(mb, wasm.Func(None, [], []))
+  let assert Ok(mb) =
+    wasm.import_function(mb, 0, None, wasm.ImportSource("mod", "f"))
+  let assert Ok(mb) =
+    wasm.add_table_default(
+      mb,
+      wasm.Address32,
+      wasm.Limits(30, Some(30)),
+      wasm.HeapType(0),
+    )
+  let assert Ok(ob) =
+    wasm.create_active_element_offset_builder_by_indices(
+      mb,
+      wasm.NonNull(wasm.HeapType(0)),
+      0,
+      [0],
+    )
 }
 
 // WASM testsuite/type-equivalence.wast #1

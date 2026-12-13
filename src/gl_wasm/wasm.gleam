@@ -72,6 +72,10 @@ pub fn int64_signed(n: Int) -> Result(Int64, String) {
 // TODO: this is *NOT* JavaScript compatible
 pub const int64_u_max = 0xFFFF_FFFF_FFFF_FFFF
 
+pub const int64_s_max = 9_223_372_036_854_775_807
+
+pub const int64_s_min = -9_223_372_036_854_775_808
+
 pub const int32_u_max = 4_294_967_295
 
 pub const int32_s_min = -2_147_483_648
@@ -1374,8 +1378,7 @@ pub fn add_instruction(
     [] -> Error("Attempted to add instruction to ended function")
     [head, ..] -> Ok(head)
   })
-  // If we're building a global initializer, check that the expression is
-  // constant.
+  // If we're building an initializer, check that the expression is constant.
   use _ <- result.try(case fb.builds {
     BuildFunction(..) -> Ok(Nil)
     BuildGlobal(..)
@@ -1386,31 +1389,38 @@ pub fn add_instruction(
     | BuildElementInitializer -> {
       case instr {
         // TODO: RefI31, AnyConvertExtern, ExternConvertAny
-        ArrayNew(_)
-        | ArrayNewDefault(_)
-        | I32Const(_)
+        I32Const(_)
         | I64Const(_)
         | F32Const(_)
         | F64Const(_)
         | RefNull(_)
+        | RefI31
         | RefFunc(_)
         | StructNew(_)
         | StructNewDefault(_)
+        | ArrayNew(_)
+        | ArrayNewDefault(_)
+        | ArrayNewFixed(_, _)
+        | AnyConvertExtern
+        | ExternConvertAny
+        | I32Add
+        | I32Sub
+        | I32Mul
+        | I64Add
+        | I64Sub
+        | I64Mul
         | End -> Ok(Nil)
         GlobalGet(index) -> {
           case fb.builds, get_global(fb, index) {
-            BuildActiveDataOffset(..), Ok(global)
-              if global.mutable == Immutable
-            -> Ok(Nil)
             BuildGlobal(global_index:, ..), Ok(global)
               if global.mutable == Immutable
-            -> {
-              case global_index < index {
+            ->
+              case index < global_index {
                 True -> Ok(Nil)
                 False ->
                   Error("Global initializers may only get preceding globals")
               }
-            }
+            _, Ok(global) if global.mutable == Immutable -> Ok(Nil)
             _, Error(_) ->
               Error(
                 "Global index " <> int.to_string(index) <> " does not exist",
@@ -1501,7 +1511,7 @@ pub fn add_instruction(
       use lblt <- result.try(label_types(fb, label_index))
       use #(fb, popped) <- result.try(pop_one(fb, Unknown))
       use vt <- result.try(case popped {
-        Known(Ref(Nullable(ht))) -> Ok(Known(Ref(NonNull(ht))))
+        Known(Ref(rt)) -> Ok(Known(Ref(NonNull(rt.heap_type))))
         Known(t) ->
           Error(
             "Expected (ref null *) at depth 0 but got "
@@ -1518,7 +1528,7 @@ pub fn add_instruction(
       use #(fb, popped) <- result.try(pop_one(fb, Unknown))
       // TODO: can we do this more elegantly with match_*?
       use fb <- result.try(case popped {
-        Known(Ref(Nullable(ht))) -> Ok(push_one(fb, Known(Ref(NonNull(ht)))))
+        Known(Ref(rt)) -> Ok(push_one(fb, Known(Ref(NonNull(rt.heap_type)))))
         Known(t) ->
           Error(
             "Expected (ref null *) at depth 0 but got "
@@ -1637,10 +1647,15 @@ pub fn add_instruction(
         pop_many(fb, [Known(I32), Unknown, Unknown]),
       )
       case popped {
-        [Known(a), Known(b), Known(I32)]
+        [Known(a), Known(b), _]
           if a == b
           && { a == I32 || a == I64 || a == F32 || a == F64 || a == V128 }
         -> Ok(push_one(fb, Known(a)))
+        [Unknown, Known(a), _]
+          | [Known(a), Unknown, _]
+          if { a == I32 || a == I64 || a == F32 || a == F64 || a == V128 }
+        -> Ok(push_one(fb, Known(a)))
+        [Unknown, Unknown, _] -> Ok(push_one(fb, Unknown))
         _ -> Error("Expected [t t i32] on the stack")
       }
     }
@@ -1947,7 +1962,7 @@ pub fn add_instruction(
       get_table(fb, table_index)
       |> result.try(fn(t) {
         let at = address_to_value_type(t.address_type)
-        pop_push_known(fb, [Ref(t.ref_type), at], [at])
+        pop_push_known(fb, [at, Ref(t.ref_type)], [at])
       })
     TableFill(table_index) ->
       get_table(fb, table_index)
@@ -2987,9 +3002,10 @@ pub fn create_passive_element_builder(
 /// To create an element containing other reference types, use `create_passive_element_builder`.
 pub fn add_passive_element(
   mb: ModuleBuilder,
+  ref_type: RefType,
   func_indices: List(Int),
 ) -> Result(ModuleBuilder, String) {
-  use _ <- result.map(validate_function_indices(mb, func_indices))
+  use _ <- result.map(validate_function_indices(mb, func_indices, ref_type))
   let element =
     PassiveElement(
       ref_type: NonNull(HeapFunc),
@@ -3001,16 +3017,12 @@ pub fn add_passive_element(
 fn validate_function_indices(
   mb: ModuleBuilder,
   func_indices: List(Int),
+  ref_type: RefType,
 ) -> Result(Nil, String) {
-  case
-    list.find(func_indices, fn(func_idx) {
-      func_idx < 0 || func_idx >= mb.next_function_index
-    })
-  {
-    Ok(idx) ->
-      Error("Function index " <> int.to_string(idx) <> " does not exist")
-    Error(_) -> Ok(Nil)
-  }
+  list.try_each(func_indices, fn(fidx) {
+    use f <- result.try(get_function_by_index(mb, fidx))
+    match_ref_types(mb, NonNull(HeapType(f.type_index)), ref_type)
+  })
 }
 
 /// Create a builder for a declarative element segment
@@ -3025,9 +3037,10 @@ pub fn create_declarative_element_builder(
 /// To create an element containing other reference types, use `create_declarative_element_builder`.
 pub fn add_declarative_element(
   mb: ModuleBuilder,
+  ref_type: RefType,
   func_indices: List(Int),
 ) -> Result(ModuleBuilder, String) {
-  use _ <- result.map(validate_function_indices(mb, func_indices))
+  use _ <- result.map(validate_function_indices(mb, func_indices, ref_type))
   let element =
     DeclarativeElement(
       ref_type: NonNull(HeapFunc),
@@ -3082,12 +3095,13 @@ pub fn finalize_active_element_offset_for_element_builder(
 /// Once the offset is finalized, the element segment will be added to the `ModuleBuilder`.
 pub fn create_active_element_offset_builder_by_indices(
   mb: ModuleBuilder,
+  ref_type: RefType,
   table_index: Int,
   func_indices: List(Int),
 ) -> Result(CodeBuilder, String) {
-  use _ <- result.try(validate_function_indices(mb, func_indices))
+  use _ <- result.try(validate_function_indices(mb, func_indices, ref_type))
   use table <- result.try(get_table_by_index(mb, table_index))
-  use _ <- result.try(match_ref_types(mb, NonNull(HeapFunc), table.ref_type))
+  use _ <- result.try(match_ref_types(mb, ref_type, table.ref_type))
   create_code_builder(
     mb,
     BuildActiveElementOffsetIdx(func_indices, table_index),
@@ -4323,16 +4337,20 @@ fn encode_instruction(instr: Instruction) -> BytesTree {
     I32Const(value) ->
       bytes_tree.concat_bit_arrays([
         code_instr_i32_const,
-        case value.int > int32_s_max {
-          False -> gleb128.encode_signed(value.int)
+        gleb128.encode_signed(case value.int > int32_s_max {
+          False -> value.int
           // reinterpret the unsigned value as signed
-          True -> gleb128.encode_signed(value.int - int32_u_max - 1)
-        },
+          True -> value.int - int32_u_max - 1
+        }),
       ])
     I64Const(value) ->
       bytes_tree.concat_bit_arrays([
         code_instr_i64_const,
-        gleb128.encode_signed(value.int),
+        gleb128.encode_signed(case value.int > int64_s_max {
+          False -> value.int
+          // reinterpret the unsigned value as signed
+          True -> value.int - int64_u_max - 1
+        }),
       ])
     F32Const(value) ->
       bytes_tree.concat_bit_arrays([
