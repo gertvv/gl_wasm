@@ -15,7 +15,7 @@ import gleam/pair
 import gleam/result
 import gleam/string
 import gleb128
-import ieee_float.{type IEEEFloat}
+import ieee_float
 
 // --------------------------------------------------------------------------- 
 // Number types
@@ -426,6 +426,8 @@ type LabelKind {
   LabelLoop
   LabelIf
   LabelElse
+  LabelCatch
+  LabelTryTable
 }
 
 type CallKind {
@@ -435,8 +437,8 @@ type CallKind {
 }
 
 pub type Catch {
-  Catch(tag_index: Int, label_index: Int)
-  CatchRef(tag_index: Int, label_index: Int)
+  Catch(label_index: Int, tag_index: Int)
+  CatchRef(label_index: Int, tag_index: Int)
   CatchAll(label_index: Int)
   CatchAllRef(label_index: Int)
 }
@@ -1457,11 +1459,7 @@ pub fn add_instruction(
     Unreachable -> unreachable(fb)
     Nop -> Ok(fb)
     Block(block_type) | Loop(block_type) | If(block_type) -> {
-      use #(params, result) <- result.try(case block_type {
-        BlockEmpty -> Ok(#([], []))
-        BlockValue(v) -> Ok(#([], [v]))
-        BlockTypeUse(type_idx) -> expect_func(fb, type_idx)
-      })
+      use #(params, result) <- result.try(block_type_sig(fb, block_type))
       use #(fb, label_kind) <- result.try(case instr {
         Block(_) -> Ok(#(fb, LabelBlock))
         Loop(_) -> Ok(#(fb, LabelLoop))
@@ -1494,6 +1492,7 @@ pub fn add_instruction(
       |> result.map(fn(fb) {
         CodeBuilder(..fb, label_stack: [new_label, ..fb.label_stack])
       })
+      |> result.map(push_many(_, new_label.params))
     }
     Branch(label_index) -> {
       use lblt <- result.try(label_types(fb, label_index))
@@ -1671,7 +1670,63 @@ pub fn add_instruction(
       use fb <- result.try(pop_push_known(fb, [Ref(Nullable(HeapExn))], []))
       unreachable(fb)
     }
-    TryTable(block_type:, catch:) -> todo
+    TryTable(block_type:, catch:) -> {
+      // TODO: there's a lot of duplication here with Block/Loop/If
+      use #(params, results) <- result.try(block_type_sig(fb, block_type))
+      let params = list.map(params, Known)
+      let results = list.map(results, Known)
+      use #(fb, _popped) <- result.try(pop_many(fb, params))
+      use fb <- result.map(
+        list.try_fold(catch, fb, fn(fb, handler) {
+          use lblt <- result.try(label_types(fb, handler.label_index))
+          let fb =
+            CodeBuilder(..fb, label_stack: [
+              Label(
+                LabelCatch,
+                list.length(fb.value_stack),
+                [],
+                // TODO: yuck
+                list.reverse(lblt),
+                False,
+              ),
+              ..fb.label_stack
+            ])
+          case handler {
+            Catch(tag_index:, ..) -> {
+              use tag <- result.try(get_tag(fb, tag_index))
+              use #(params, _result) <- result.map(expect_func(
+                fb,
+                tag.type_index,
+              ))
+              push_many(fb, list.map(params, Known))
+            }
+            CatchRef(tag_index:, ..) -> {
+              use tag <- result.try(get_tag(fb, tag_index))
+              use #(params, _result) <- result.map(expect_func(
+                fb,
+                tag.type_index,
+              ))
+              push_many(fb, list.map(params, Known))
+              |> push_one(Known(Ref(Nullable(HeapExn))))
+            }
+            CatchAll(..) -> Ok(fb)
+            CatchAllRef(..) -> Ok(push_one(fb, Known(Ref(Nullable(HeapExn)))))
+          }
+          |> result.try(pop_label)
+        }),
+      )
+      CodeBuilder(..fb, label_stack: [
+        Label(
+          LabelTryTable,
+          list.length(fb.value_stack),
+          params,
+          results,
+          False,
+        ),
+        ..fb.label_stack
+      ])
+      |> push_many(list.reverse(params))
+    }
     End -> {
       case top_label {
         Label(kind: LabelIf, result: [], ..) -> Ok(fb)
@@ -2242,6 +2297,17 @@ pub fn add_instruction(
     F64ReinterpretI64 -> pop_push_known(fb, [I64], [F64])
   }
   |> result.map(fn(fb) { CodeBuilder(..fb, code: [instr, ..fb.code]) })
+}
+
+fn block_type_sig(
+  fb: CodeBuilder,
+  block_type: BlockType,
+) -> Result(#(List(ValueType), List(ValueType)), String) {
+  case block_type {
+    BlockEmpty -> Ok(#([], []))
+    BlockValue(v) -> Ok(#([], [v]))
+    BlockTypeUse(type_idx) -> expect_func(fb, type_idx)
+  }
 }
 
 fn address_type_min(at1: AddressType, at2: AddressType) -> AddressType {

@@ -2205,6 +2205,125 @@ pub fn call_indirect_type_second_num_vs_num_test() {
     )
 }
 
+pub fn try_table_test() {
+  let mb = wasm.create_module_builder(None)
+  let assert Ok(#(mb, f_type_idx)) = wasm.add_type(mb, wasm.Func(None, [], []))
+  let assert Ok(#(mb, g_type_idx)) =
+    wasm.add_type(mb, wasm.Func(None, [], [wasm.I32, wasm.I32]))
+  let assert Ok(#(mb, tag_type_idx)) =
+    wasm.add_type(mb, wasm.Func(None, [wasm.I32, wasm.I32], []))
+  use mb <- result.try(wasm.add_tag(mb, tag_type_idx))
+  let assert Ok(#(mb, [_, fb])) =
+    wasm.create_function_builders(
+      mb,
+      list.map([f_type_idx, f_type_idx], wasm.FunctionSignature(_, None, None)),
+    )
+  let assert Ok(fb) =
+    list.try_fold(
+      [
+        wasm.Block(wasm.BlockTypeUse(g_type_idx)),
+        wasm.TryTable(wasm.BlockEmpty, [wasm.Catch(0, 0)]),
+        wasm.Call(0),
+        // end try block
+        wasm.End,
+        wasm.Return,
+        // end outer block
+        wasm.End,
+        wasm.Drop,
+        wasm.Drop,
+        wasm.End,
+      ],
+      fb,
+      wasm.add_instruction,
+    )
+  let assert Ok(_mb) = wasm.finalize_function(mb, fb)
+}
+
+pub fn try_table_ref_test() {
+  let assert Ok(zero) = wasm.int32_signed(0)
+  let mb = wasm.create_module_builder(None)
+  let assert Ok(#(mb, f_type_idx)) =
+    wasm.add_type(mb, wasm.Func(None, [wasm.I32], [wasm.I32]))
+  let assert Ok(#(mb, tag_type_idx)) =
+    wasm.add_type(mb, wasm.Func(None, [wasm.I32], []))
+  let assert Ok(#(mb, block_type_idx)) =
+    wasm.add_type(
+      mb,
+      wasm.Func(None, [], [wasm.I32, wasm.Ref(wasm.Nullable(wasm.HeapExn))]),
+    )
+  use mb <- result.try(wasm.add_tag(mb, tag_type_idx))
+  let assert Ok(#(mb, fb)) =
+    wasm.create_function_builder(
+      mb,
+      wasm.FunctionSignature(f_type_idx, None, None),
+    )
+  let assert Ok(fb) =
+    list.try_fold(
+      [
+        wasm.Block(wasm.BlockTypeUse(block_type_idx)),
+        wasm.TryTable(wasm.BlockValue(wasm.I32), [
+          // jump to outer block (0?), throwing tag index 0
+          wasm.CatchRef(0, 0),
+        ]),
+        wasm.LocalGet(0),
+        wasm.Throw(0),
+        wasm.I32Const(zero),
+        // end try block
+        wasm.End,
+        wasm.Return,
+        // end outer block
+        wasm.End,
+        wasm.Drop,
+        wasm.End,
+      ],
+      fb,
+      wasm.add_instruction,
+    )
+  let assert Ok(_mb) = wasm.finalize_function(mb, fb)
+}
+
+pub fn try_table_empty_test() {
+  let assert Ok(zero) = wasm.int32_signed(0)
+  let mb = wasm.create_module_builder(None)
+  let assert Ok(#(mb, f_type_idx)) = wasm.add_type(mb, wasm.Func(None, [], []))
+  let assert Ok(#(mb, block_type_idx)) =
+    wasm.add_type(mb, wasm.Func(None, [wasm.I32], []))
+  let assert Ok(#(mb, fb)) =
+    wasm.create_function_builder(
+      mb,
+      wasm.FunctionSignature(f_type_idx, None, None),
+    )
+  let assert Ok(fb) =
+    list.try_fold(
+      [
+        wasm.I32Const(zero),
+        wasm.TryTable(wasm.BlockTypeUse(block_type_idx), []),
+        wasm.Drop,
+        wasm.End,
+        wasm.End,
+      ],
+      fb,
+      wasm.add_instruction,
+    )
+  let assert Ok(_mb) = wasm.finalize_function(mb, fb)
+}
+
+pub fn if_else_with_params_test() {
+  let assert Ok(zero) = wasm.int32_signed(0)
+  let assert Ok(#(mb, fb)) =
+    simple_func([wasm.I32], [], [
+      wasm.I32Const(zero),
+      wasm.I32Const(zero),
+      wasm.If(wasm.BlockTypeUse(0)),
+      wasm.Drop,
+      wasm.Else,
+      wasm.Drop,
+      wasm.End,
+      wasm.End,
+    ])
+  let assert Ok(_mb) = wasm.finalize_function(mb, fb)
+}
+
 const magic = <<0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00>>
 
 pub fn emit_empty_module_test() {
