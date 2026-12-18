@@ -7,6 +7,7 @@ import gl_wasm/wasm/def
 import gleam/bit_array
 import gleam/bool
 import gleam/bytes_tree.{type BytesTree, from_bit_array as bt}
+import gleam/float
 import gleam/int
 import gleam/list
 import gleam/option.{type Option, None, Some}
@@ -32,6 +33,27 @@ pub opaque type Int32 {
 pub opaque type Int64 {
   Int64(int: Int)
 }
+
+/// A number's sign (+/-).
+pub type Sign {
+  Positive
+  Negative
+}
+
+/// Represents any WASM float, including those not representable by Erlang floats.
+pub type WasmFloat {
+  Finite(value: Float)
+  Infinity(sign: Sign)
+  /// The payload is stored in the mantissa bits.
+  /// An F32 allows 23 bits of payload, an F64 allows 52 bits.
+  NaN(sign: Sign, payload: Int)
+}
+
+/// The canonical NaN value for F32
+pub const f32_canon_n = 0x400_000
+
+/// The canonical NaN value for F64
+pub const f64_canon_n = 0x8_000_000_000_000
 
 /// Create an Int32 (interpreting the number as unsigned).
 pub fn int32_unsigned(n: Int) -> Result(Int32, String) {
@@ -542,8 +564,8 @@ pub type Instruction {
   // Numeric instructions
   I32Const(value: Int32)
   I64Const(value: Int64)
-  F32Const(value: IEEEFloat)
-  F64Const(value: IEEEFloat)
+  F32Const(value: WasmFloat)
+  F64Const(value: WasmFloat)
   I32EqZ
   I32Eq
   I32NE
@@ -1388,7 +1410,6 @@ pub fn add_instruction(
     | BuildActiveElementOffsetIdx(..)
     | BuildElementInitializer -> {
       case instr {
-        // TODO: RefI31, AnyConvertExtern, ExternConvertAny
         I32Const(_)
         | I64Const(_)
         | F32Const(_)
@@ -1540,6 +1561,7 @@ pub fn add_instruction(
       push_many(fb, lblt)
     }
     BranchOnCast(label_index:, from_ref_type:, to_ref_type:) -> {
+      // TODO: validate ref types?
       use lblt <- result.try(label_types(fb, label_index))
       use #(fb, _) <- result.try(pop_one(fb, Known(Ref(from_ref_type))))
       let fb = push_one(fb, Known(Ref(to_ref_type)))
@@ -4355,12 +4377,44 @@ fn encode_instruction(instr: Instruction) -> BytesTree {
     F32Const(value) ->
       bytes_tree.concat_bit_arrays([
         code_instr_f32_const,
-        ieee_float.to_bytes_32_le(value),
+        case value {
+          Finite(value:) ->
+            ieee_float.finite(value)
+            |> ieee_float.to_bytes_32_le
+          Infinity(sign: Positive) ->
+            ieee_float.negative_infinity() |> ieee_float.to_bytes_32_le
+          Infinity(Negative) ->
+            ieee_float.negative_infinity() |> ieee_float.to_bytes_32_le
+          NaN(sign:, payload:) -> <<
+            case sign {
+              Positive -> 0
+              Negative -> 1
+            }:size(1),
+            0xFF:size(8),
+            payload:size(23),
+          >>
+        },
       ])
     F64Const(value) ->
       bytes_tree.concat_bit_arrays([
         code_instr_f64_const,
-        ieee_float.to_bytes_64_le(value),
+        case value {
+          Finite(value:) ->
+            ieee_float.finite(value)
+            |> ieee_float.to_bytes_64_le
+          Infinity(sign: Positive) ->
+            ieee_float.negative_infinity() |> ieee_float.to_bytes_64_le
+          Infinity(Negative) ->
+            ieee_float.negative_infinity() |> ieee_float.to_bytes_64_le
+          NaN(sign:, payload:) -> <<
+            case sign {
+              Positive -> 0
+              Negative -> 1
+            }:size(1),
+            0x7FF:size(11),
+            payload:size(52),
+          >>
+        },
       ])
     I32EqZ -> bt(code_instr_i32_eq_z)
     I32Eq -> bt(code_instr_i32_eq)
@@ -4955,8 +5009,8 @@ pub fn instruction_to_string(instr: Instruction) -> String {
     // Numeric instructions
     I32Const(value) -> "i32.const " <> int.to_string(value.int)
     I64Const(value) -> "i64.const " <> int.to_string(value.int)
-    F32Const(value) -> "f32.const " <> ieee_float.to_string(value)
-    F64Const(value) -> "f64.const " <> ieee_float.to_string(value)
+    F32Const(value) -> "f32.const " <> wasm_float_to_string(value)
+    F64Const(value) -> "f64.const " <> wasm_float_to_string(value)
     I32EqZ -> "i32.eqz"
     I32Eq -> "i32.eq"
     I32NE -> "i32.ne"
@@ -5096,6 +5150,22 @@ pub fn instruction_to_string(instr: Instruction) -> String {
     //
     // Vector instructions
     // TODO: vector instructions
+  }
+}
+
+fn wasm_float_to_string(f: WasmFloat) -> String {
+  case f {
+    Finite(value:) -> float.to_string(value)
+    Infinity(sign:) -> sign_to_string(sign) <> "inf"
+    NaN(sign:, payload:) ->
+      sign_to_string(sign) <> "nan:0x" <> int.to_base16(payload)
+  }
+}
+
+fn sign_to_string(sign: Sign) -> String {
+  case sign {
+    Positive -> ""
+    Negative -> "-"
   }
 }
 

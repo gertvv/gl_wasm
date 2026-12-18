@@ -961,7 +961,7 @@ pub fn func_call_test() {
   let assert Ok(#(mb, fb)) =
     prepared_func(mb, [], [wasm.F64], [
       i64_const(42),
-      wasm.F64Const(ieee_float.finite(3.14)),
+      wasm.F64Const(wasm.Finite(3.14)),
       wasm.Call(0),
       wasm.End,
     ])
@@ -978,7 +978,7 @@ pub fn func_call_ref_test() {
   let assert Ok(#(mb, fb)) =
     prepared_func(mb, [wasm.Ref(wasm.NonNull(wasm.HeapType(0)))], [wasm.F64], [
       i64_const(42),
-      wasm.F64Const(ieee_float.finite(3.14)),
+      wasm.F64Const(wasm.Finite(3.14)),
       wasm.LocalGet(0),
       wasm.CallRef(0),
       wasm.End,
@@ -1921,7 +1921,6 @@ pub fn br_table_type_f64_test() {
 // WASM testsuite/br_table.wast #1.8
 pub fn br_table_type_f64_value_test() {
   let assert Ok(zero) = wasm.int32_unsigned(0)
-  let four = ieee_float.parse("4.0")
   let mb = wasm.create_module_builder(None)
   let assert Ok(#(mb, _)) = wasm.add_type(mb, wasm.Func(None, [], [wasm.F64]))
   let assert Ok(#(mb, fb)) =
@@ -1930,7 +1929,7 @@ pub fn br_table_type_f64_value_test() {
     list.try_fold(
       [
         wasm.Block(wasm.BlockValue(wasm.F64)),
-        wasm.F64Const(four),
+        wasm.F64Const(wasm.Finite(4.0)),
         wasm.I32Const(zero),
         wasm.BranchTable([0], 0),
         wasm.F64Neg,
@@ -2064,7 +2063,7 @@ pub fn br_table_type_arg_num_vs_arg_num_test() {
       [
         wasm.Block(wasm.BlockEmpty),
         wasm.Block(wasm.BlockValue(wasm.F32)),
-        wasm.F32Const(ieee_float.parse("0.0")),
+        wasm.F32Const(wasm.Finite(0.0)),
         wasm.I32Const(zero),
         wasm.BranchTable([0], 1),
       ],
@@ -2135,7 +2134,7 @@ pub fn call_indirect_test() {
   let assert Ok(fb) =
     list.try_fold(
       [
-        wasm.F64Const(ieee_float.parse("1.0")),
+        wasm.F64Const(wasm.Finite(1.0)),
         wasm.I32Const(zero),
         wasm.I32Const(zero),
         wasm.CallIndirect(0, callee_type_idx),
@@ -2171,7 +2170,7 @@ pub fn call_indirect_type_second_num_vs_num_test() {
     list.try_fold(
       [
         wasm.I32Const(zero),
-        wasm.F64Const(ieee_float.parse("1.0")),
+        wasm.F64Const(wasm.Finite(1.0)),
         wasm.I32Const(zero),
         wasm.CallIndirect(0, callee_type_idx),
       ],
