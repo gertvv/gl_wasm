@@ -7,7 +7,6 @@ import gleam/pair
 import gleam/result
 import gleb128
 import gleeunit/should
-import ieee_float
 
 fn memory_output_stream() {
   wasm.OutputStream(
@@ -213,6 +212,34 @@ pub fn branch_if_test() {
   simple_func([wasm.I32], [wasm.I64], code)
   |> result.try(simple_finalize)
   |> should.equal(Ok(wasm.FunctionImplementation(0, None, [None], [], code)))
+}
+
+pub fn branch_on_cast_test() {
+  let mb = wasm.create_module_builder(None)
+  use #(mb, s_idx) <- result.try(wasm.add_type(mb, wasm.Struct(None, [])))
+  use #(mb, f_idx) <- result.try(wasm.add_type(
+    mb,
+    wasm.Func(None, [], [wasm.Ref(wasm.Nullable(wasm.HeapStruct))]),
+  ))
+  use #(mb, fb) <- result.try(wasm.create_function_builder(
+    mb,
+    wasm.FunctionSignature(f_idx, None, None),
+  ))
+  let assert Ok(fb) =
+    list.try_fold(
+      [
+        wasm.RefNull(wasm.HeapStruct),
+        wasm.BranchOnCast(
+          0,
+          wasm.Nullable(wasm.HeapStruct),
+          wasm.NonNull(wasm.HeapType(s_idx)),
+        ),
+        wasm.End,
+      ],
+      fb,
+      wasm.add_instruction,
+    )
+  let assert Ok(_) = wasm.finalize_function(mb, fb)
 }
 
 pub fn operands_outside_frame_test() {
@@ -1161,7 +1188,6 @@ pub fn elem_func_test() {
 }
 
 pub fn table_elem_by_indices_test() {
-  let assert Ok(zero) = wasm.int32_unsigned(2)
   let mb = wasm.create_module_builder(None)
   let assert Ok(#(mb, 0)) = wasm.add_type(mb, wasm.Func(None, [], []))
   let assert Ok(mb) =
@@ -1173,7 +1199,7 @@ pub fn table_elem_by_indices_test() {
       wasm.Limits(30, Some(30)),
       wasm.HeapType(0),
     )
-  let assert Ok(ob) =
+  let assert Ok(_ob) =
     wasm.create_active_element_offset_builder_by_indices(
       mb,
       wasm.NonNull(wasm.HeapType(0)),

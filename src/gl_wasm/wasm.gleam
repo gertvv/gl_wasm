@@ -1563,15 +1563,37 @@ pub fn add_instruction(
     BranchOnCast(label_index:, from_ref_type:, to_ref_type:) -> {
       // TODO: validate ref types?
       use lblt <- result.try(label_types(fb, label_index))
+      // pop rt1
       use #(fb, _) <- result.try(pop_one(fb, Known(Ref(from_ref_type))))
+      // push rt2
       let fb = push_one(fb, Known(Ref(to_ref_type)))
+      // pop what the label expects
       use #(fb, _) <- result.try(pop_many(fb, lblt))
+      // push the label types back
       let fb = push_many(fb, lblt)
-      use #(fb, _) <- result.map(pop_one(fb, Known(Ref(to_ref_type))))
+      // replace rt1 by rt1 \ rt2
+      // TODO: this differs from the WASM spec appendix, but I suspect it is incorrect
+      // (it seems to have rt1 and rt2 swapped for the final 2 statements)
+      use #(fb, _) <- result.map(pop_one(fb, Known(Ref(from_ref_type))))
       let ref_type = diff_ref_types(from_ref_type, to_ref_type)
       push_one(fb, Known(Ref(ref_type)))
     }
-    BranchOnCastFail(label_index:, from_ref_type:, to_ref_type:) -> todo
+    BranchOnCastFail(label_index:, from_ref_type:, to_ref_type:) -> {
+      // TODO: validate ref types?
+      use lblt <- result.try(label_types(fb, label_index))
+      // pop rt1
+      use #(fb, _) <- result.try(pop_one(fb, Known(Ref(from_ref_type))))
+      // push rt1 \ rt2
+      let ref_type = diff_ref_types(from_ref_type, to_ref_type)
+      let fb = push_one(fb, Known(Ref(ref_type)))
+      // pop what the label expects
+      use #(fb, _) <- result.try(pop_many(fb, lblt))
+      // push the label types back
+      let fb = push_many(fb, lblt)
+      // replace rt1 by rt2
+      use #(fb, _) <- result.map(pop_one(fb, Known(Ref(from_ref_type))))
+      push_one(fb, Known(Ref(to_ref_type)))
+    }
     Return -> {
       use branch_to <- result.try(bottom_label(fb))
       // the outer label cannot be a loop, so branch_to.result is safe
