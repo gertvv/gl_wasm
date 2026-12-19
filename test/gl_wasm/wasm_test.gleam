@@ -275,7 +275,7 @@ pub fn if_implicit_else_with_result_test() {
     i64_const(42),
     wasm.End,
   ])
-  |> should.equal(Error("Implicit else does not produce a result"))
+  |> should.equal(Error("Too few values on the stack"))
 }
 
 pub fn if_implicit_else_without_result_test() {

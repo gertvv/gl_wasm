@@ -1470,17 +1470,7 @@ pub fn add_instruction(
       })
       let params = list.map(params, Known)
       use #(fb, _) <- result.map(pop_many(fb, list.reverse(params)))
-      CodeBuilder(..fb, label_stack: [
-        Label(
-          label_kind,
-          list.length(fb.value_stack),
-          params,
-          list.map(result, Known),
-          False,
-        ),
-        ..fb.label_stack
-      ])
-      |> push_many(params)
+      push_label(fb, label_kind, params, list.map(result, Known))
     }
     Else -> {
       use new_label <- result.try(case top_label {
@@ -1679,18 +1669,8 @@ pub fn add_instruction(
       use fb <- result.map(
         list.try_fold(catch, fb, fn(fb, handler) {
           use lblt <- result.try(label_types(fb, handler.label_index))
-          let fb =
-            CodeBuilder(..fb, label_stack: [
-              Label(
-                LabelCatch,
-                list.length(fb.value_stack),
-                [],
-                // TODO: yuck
-                list.reverse(lblt),
-                False,
-              ),
-              ..fb.label_stack
-            ])
+          // TODO: why is the reverse needed?
+          let fb = push_label(fb, LabelCatch, [], list.reverse(lblt))
           case handler {
             Catch(tag_index:, ..) -> {
               use tag <- result.try(get_tag(fb, tag_index))
@@ -1707,31 +1687,23 @@ pub fn add_instruction(
                 tag.type_index,
               ))
               push_many(fb, list.map(params, Known))
-              |> push_one(Known(Ref(Nullable(HeapExn))))
+              |> push_one(Known(Ref(NonNull(HeapExn))))
             }
             CatchAll(..) -> Ok(fb)
-            CatchAllRef(..) -> Ok(push_one(fb, Known(Ref(Nullable(HeapExn)))))
+            CatchAllRef(..) -> Ok(push_one(fb, Known(Ref(NonNull(HeapExn)))))
           }
           |> result.try(pop_label)
         }),
       )
-      CodeBuilder(..fb, label_stack: [
-        Label(
-          LabelTryTable,
-          list.length(fb.value_stack),
-          params,
-          results,
-          False,
-        ),
-        ..fb.label_stack
-      ])
-      |> push_many(list.reverse(params))
+      push_label(fb, LabelTryTable, params, results)
     }
     End -> {
       case top_label {
-        Label(kind: LabelIf, result: [], ..) -> Ok(fb)
-        Label(kind: LabelIf, ..) ->
-          Error("Implicit else does not produce a result")
+        Label(kind: LabelIf, params:, result:, ..) -> {
+          // implicit else
+          pop_label(fb)
+          |> result.map(push_label(_, LabelElse, params, result))
+        }
         _ -> Ok(fb)
       }
       |> result.try(pop_label)
@@ -2630,6 +2602,19 @@ fn pop_label(fb: CodeBuilder) -> Result(CodeBuilder, String) {
     }
     [] -> Error("Label stack is empty")
   }
+}
+
+fn push_label(
+  fb: CodeBuilder,
+  kind: LabelKind,
+  params: List(StackValueType),
+  results: List(StackValueType),
+) -> CodeBuilder {
+  CodeBuilder(..fb, label_stack: [
+    Label(kind, list.length(fb.value_stack), params, results, False),
+    ..fb.label_stack
+  ])
+  |> push_many(params)
 }
 
 fn value_type_subtype_of(
