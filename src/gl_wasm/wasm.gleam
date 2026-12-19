@@ -2446,8 +2446,9 @@ fn label_types(
   label_index: Int,
 ) -> Result(List(StackValueType), String) {
   use label <- result.map(label_by_index(fb, label_index))
+  // TODO: it's weird that reversing the lists is necessary
   case label.kind {
-    LabelLoop -> label.params
+    LabelLoop -> list.reverse(label.params)
     _ -> list.reverse(label.result)
   }
 }

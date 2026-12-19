@@ -2324,6 +2324,52 @@ pub fn if_else_with_params_test() {
   let assert Ok(_mb) = wasm.finalize_function(mb, fb)
 }
 
+pub fn loop_multi_value_test() {
+  let assert Ok(i32) = wasm.int32_signed(0)
+  let assert Ok(i64) = wasm.int64_signed(0)
+  let mb = wasm.create_module_builder(None)
+  let assert Ok(#(mb, f_type_idx)) =
+    wasm.add_type(mb, wasm.Func(None, [], [wasm.I32, wasm.I32, wasm.I64]))
+  let assert Ok(#(mb, l_type_idx)) =
+    wasm.add_type(mb, wasm.Func(None, [wasm.I32, wasm.I32, wasm.I64], []))
+  let assert Ok(#(mb, fb)) =
+    wasm.create_function_builder(
+      mb,
+      wasm.FunctionSignature(f_type_idx, None, None),
+    )
+  let assert Ok(fb) =
+    list.try_fold(
+      [
+        wasm.Block(wasm.BlockTypeUse(f_type_idx)),
+        wasm.I32Const(i32),
+        wasm.I32Const(i32),
+        wasm.I64Const(i64),
+        wasm.Loop(wasm.BlockTypeUse(l_type_idx)),
+        wasm.Block(wasm.BlockEmpty),
+        wasm.I32Const(i32),
+        wasm.I32Const(i32),
+        wasm.I64Const(i64),
+        wasm.Branch(2),
+        // End inner block
+        wasm.End,
+        wasm.I32Const(i32),
+        wasm.I32Const(i32),
+        wasm.I64Const(i64),
+        wasm.Branch(0),
+        // End loop
+      // wasm.End,
+      // wasm.I32Const(i32),
+      // wasm.I32Const(i32),
+      // wasm.I64Const(i64),
+      // End outer block
+      // wasm.End,
+      // wasm.End,
+      ],
+      fb,
+      wasm.add_instruction,
+    )
+}
+
 const magic = <<0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00>>
 
 pub fn emit_empty_module_test() {
